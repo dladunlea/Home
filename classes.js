@@ -32,6 +32,7 @@ window.CLASSES = [
       { match: /CP2 Unit 5\b/, name: 'Non-Linear Functions', url: 'https://dladunlea.github.io/Non-Linear_Functions/' },
       { match: /CP2 Unit 7\b/, name: 'Trigonometry',         url: 'https://dladunlea.github.io/Trigonometry/' },
       { match: /CP2 Unit 8\b/, name: 'Probability Models',   url: 'https://dladunlea.github.io/ProbabilityModels/' },
+      { match: /CP3 Unit 1 (Lessons 1 & 2)\b/, name: 'Logic & Proofs',   url: 'https://dladunlea.github.io/Logic_and_Proofs/' },
     ],
   },
   {
