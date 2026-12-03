@@ -25,8 +25,9 @@ Each class sheet has an **Instructions** tab explaining how to add or change eve
 
 ## Turning on a new class
 1. Make the class's Google Sheet with a **Student View** tab. The page finds columns by their header name, so order doesn't matter. Use any of:
-   `Week, Date, Topic, Warm Up, Checkpoint, Practice, Exit Ticket, What, Why, How, Replace Tasks With, Web App`
+   `Week, Date, Topic, Warm Up, Checkpoint, Tasks (or Practice), Exit Ticket, What, Why, How, Replace Tasks With, Web App`
    (optional per-day links: `WU Link`, `ET Link`; Web App cells look like `App name | https://…`, one per line)
+   Tasks cells hold one task per line as `Name | https://…`; each task with a link gets its own Open button (Math 2 uses Tasks instead of Practice).
    Other columns the page understands: `Essential Task` + `Essential Task Link`, `Honors` + `Honors Link` (optional item),
    `Task` (Music), `Announcement` + `Announcement Link` (a banner above the checklist, for Advisory).
    Cells that say "None…" are skipped. Tests are found from `PT #2` in the Topic or `Performance Task 2: …` in the Topic or Essential Task.
@@ -34,7 +35,7 @@ Each class sheet has an **Instructions** tab explaining how to add or change eve
    - Unit header rows: unit name in Week, guiding question in Topic, What / Why / How in the last three columns.
    - Day rows: date like `Mon 11/9` in Date. Put `No School` in Topic for days off.
    - Tests: start the Topic with `PT #` (e.g. `PT #2`). Checkpoints go in the Checkpoint column.
-   - Replace Tasks With (the old Substitute Task column): what students do instead of the day's practice, e.g. on a sub day.
+   - Replace Tasks With (the old Substitute Task column): what students do instead of the day's tasks or practice, e.g. on a sub day.
 2. File → Share → **Publish to web** → Student View → **CSV**, with "Automatically republish when changes are made" checked.
 3. Open **classes.js**, paste the link into that class's `CSV_URL`, and upload classes.js.
 4. Add the sheet's edit link to `SHEETS` in `teacher.html` so its Edit button shows up.
