@@ -66,6 +66,7 @@ function classConfig(key) {
     wuLink: ['wu link', 'warm up link', 'warm-up link'],
     etLink: ['et link', 'exit ticket link'],
     practice: ['practice', 'practice problems'],
+    tasks: ['tasks'],
     et: ['exit ticket', 'check in', 'check-in'],
     what: ['what'],
     why: ['why'],
@@ -148,6 +149,7 @@ function classConfig(key) {
           wuLink: get(r, 'wuLink'),
           etLink: get(r, 'etLink'),
           practice: get(r, 'practice'),
+          tasks: get(r, 'tasks'),
           et: get(r, 'et'),
           sub: get(r, 'sub'),
           app: get(r, 'app'),
@@ -172,7 +174,7 @@ function classConfig(key) {
         day.testDay = C.wu != null && /\((?:test|exam|assessment) day\)/i.test(r[C.wu] || '');
         day.noSchool =
           /no school/i.test(topic) ||
-          !(topic || day.wu || day.cp || day.task || day.practice || day.et || day.announce);
+          !(topic || day.wu || day.cp || day.task || day.practice || day.tasks || day.et || day.announce);
         days.push(day);
         if (sec) sec.days.push(day);
       } else if (a) {
@@ -338,6 +340,25 @@ function classConfig(key) {
       });
       main = '';
       ext = '';
+    } else if (day.tasks) {
+      // Tasks column: one task per line, "Name | https://link". Each task with a link gets its own Open button.
+      day.tasks
+        .split(/\n/)
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .forEach((line, i) => {
+          const m = line.match(/https?:\/\/\S+/);
+          const url = m ? m[0].replace(/[).,;]+$/, '') : '';
+          const name = line.replace(m ? m[0] : '', '').replace(/^[\s|:·–—-]+|[\s|:·–—-]+$/g, '');
+          t.push({
+            id: 'tk' + i,
+            icon: '📄',
+            title: name || 'Task',
+            sub: url ? linkKind(url) : 'Task',
+            url,
+            btn: 'Open',
+          });
+        });
     } // "Name | https://link" in the Practice cell gives Practice problems an Open button
     let prUrl = '';
     [main, ext].forEach((s, i) => {
@@ -404,6 +425,15 @@ function classConfig(key) {
       });
     if (day.et) t.push({ id: 'et', icon: '🎟️', title: L.exit, sub: day.et, url: exitLink(day), btn: 'Answer' });
     return t;
+  } // What a task link opens, shown under the task's name
+  function linkKind(url) {
+    if (/docs\.google\.com\/document/.test(url)) return 'Google Doc';
+    if (/docs\.google\.com\/presentation/.test(url)) return 'Google Slides';
+    if (/docs\.google\.com\/spreadsheets/.test(url)) return 'Google Sheet';
+    if (/docs\.google\.com\/forms|forms\.gle/.test(url)) return 'Google Form';
+    if (/drive\.google\.com/.test(url)) return 'Google Drive file';
+    if (/youtu\.?be/.test(url)) return 'Video';
+    return 'Task';
   } // Essential Task button: with TASKS_CSV set in classes.js, opens task.html (the task's description, upload form and Essential Tasks box) as of this day
   function taskPageLink(day) {
     if (!CONFIG.TASKS_CSV || !CONFIG.file || !day.task) return day.taskLink;
