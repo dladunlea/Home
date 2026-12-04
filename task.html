@@ -30,6 +30,10 @@
   .more a.cur{font-weight:800;color:var(--ink);text-decoration:none}
   .up-pt{margin:0 0 12px 2px}
   .up-pt a.cur{font-weight:800;color:var(--ink);text-decoration:none}
+  .all-tasks{text-align:center;margin:14px 0 0}
+  .steps{margin:0;padding-left:22px}
+  .steps li{margin:6px 0}
+  .share-warn{background:var(--peach);border-radius:10px;padding:10px 12px;font-weight:700;margin:10px 0 0}
   .card > .lbl{font-size:.8em;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:14px 0 0 2px}
 </style>
 </head>
@@ -179,6 +183,7 @@ function tasksBox(tasks, cur){
   if(past.length){
     html+=`<div class="lbl">Past essential tasks</div><ul class="more">${past.map(t=>`<li>${isCur(t)?`<a class="cur">${esc(t.name)} 📍</a>`:`<a href="${esc(linkFor(t))}">${esc(t.name)}</a>`}</li>`).join('')}</ul>`;
   }
+  html+=`<p class="all-tasks"><a class="btn light" href="tasks.html?c=${encodeURIComponent(page)}">📋 See all tasks</a></p>`;
   return html+'</section>';
 }
 
@@ -193,9 +198,30 @@ function taskCard(t){
   </section>`;
 }
 
+// The class's one Turn In form (SUBMIT_FORM in classes.js), opened with this task already picked when SUBMIT_TASK_ENTRY is set
+function submitUrl(t){
+  const f=(cfg && cfg.SUBMIT_FORM)||'';
+  if(!/^https?:\/\//.test(f)) return '';
+  const entry=String(cfg.SUBMIT_TASK_ENTRY||'').trim();
+  if(!/^entry\.\d+$/.test(entry)) return f;
+  const u=new URL(f);
+  u.searchParams.set('usp','pp_url');
+  u.searchParams.set(entry,t.name);
+  return u.toString();
+}
+
 function turnInCard(t){
   let inner;
-  if(/^https?:\/\//.test(t.form)){
+  const one=submitUrl(t);
+  if(one){
+    inner=`<ol class="steps">
+        <li>Open your work and tap <b>Share</b>.</li>
+        <li>Set <b>General access</b> to <b>Anyone with the link</b>, then tap <b>Copy link</b>.</li>
+        <li>Tap <b>Turn it in</b>, ${one!==cfg.SUBMIT_FORM?'check that the task says':'pick'} <b>${esc(t.name)}</b>, and paste your link.</li>
+      </ol>
+      <p class="share-warn">⚠️ If the link isn't set to <b>Anyone with the link</b>, Mrs. Dunlea can't open your work and it won't count.</p>
+      <p style="margin:10px 0 0"><a class="btn" href="${esc(one)}" target="_blank" rel="noopener">Turn it in</a></p>`;
+  } else if(/^https?:\/\//.test(t.form)){
     inner=`<p style="margin:4px 0 0"><a class="btn" href="${esc(t.form)}" target="_blank" rel="noopener">Turn it in</a></p>`;
   } else {
     inner=`<p class="t-sub" style="margin:0">Upload coming soon. Ask Mrs. Dunlea how to turn this one in.</p>`;

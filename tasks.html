@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All Tasks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0 0}
+  .topbar .title{font-weight:800;color:var(--teal-d);font-size:1.1em}
+  .topbar .btn{padding:10px 18px}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:16px 0 0}
+  .filters button{font:inherit;font-weight:800;color:var(--teal-d);background:#fff;border:2px solid var(--line);border-radius:99px;padding:8px 18px;cursor:pointer}
+  .filters button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+  .units{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;margin-top:16px;align-items:start}
+  .unit.now{box-shadow:0 0 0 4px #e39b4f}
+  .unit h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .unit h2 .tag{font-size:.7em;color:#b5651d;white-space:nowrap}
+  .list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .item a{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border-radius:10px;padding:10px 12px;text-decoration:none;color:var(--ink);border:2px solid transparent;min-height:48px}
+  .item a:hover{border-color:var(--teal)}
+  .item .nm{font-weight:800}
+  .item .dt{font-size:.85em;color:var(--muted);font-weight:700;white-space:nowrap;text-align:right}
+  .item.is-pt a{background:#fff3f3;border-color:#f0b7b7}
+  .item.cur a{border-color:#e39b4f;background:#fff8ee}
+  .item.later a{opacity:.6}
+  .badge{display:inline-block;font-size:.75em;font-weight:800;border-radius:99px;padding:1px 8px;margin-left:6px;vertical-align:1px}
+  .badge.now{background:var(--peach);color:#b5651d}
+  .empty{text-align:center;color:var(--muted);margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <div class="topbar">
+    <a class="btn light" id="back" href="index.html">← Back to class</a>
+    <span class="title" id="title">📋 All Tasks</span>
+  </div>
+  <p class="status" id="loading">Loading the task list…</p>
+</div>
+<script src="classes.js"></script>
+<script src="engine.js"></script>
+<script>
+/* All tasks page: every task on the class's Tasks tab, grouped by unit, each one opening its task page.
+   Opened from the class page's See all tasks button: tasks.html?c=physics.html
+     c    = the class page (its TASKS_CSV setting in classes.js is the published Tasks tab)
+     show = pt to open on Performance Tasks only */
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const el=html=>{ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; };
+const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
+function idOf(name){
+  const pt=String(name||'').match(/^performance task\s*(\d+)/i);
+  if(pt) return 'pt'+pt[1];
+  const m=String(name||'').match(/^\s*([0-9]+[a-z]?h?)\s*:/i);
+  return m?m[1].toLowerCase():'';
+}
+const shortDate=d=>d.toLocaleDateString('en-US',{weekday:'short'})+' '+(d.getMonth()+1)+'/'+d.getDate();
+const term=d=>d.getFullYear()+(d.getMonth()<6?'-spring':'-fall');   // a semester class repeats its tasks
+
+async function fetchText(url){
+  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),8000);
+  try{
+    const res=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store',signal:ctl.signal});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    return await res.text();
+  }finally{ clearTimeout(timer); }
+}
+const recall=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
+const store=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+
+const p=new URLSearchParams(location.search);
+const page=/^[\w-]+\.html$/.test(p.get('c')||'') ? p.get('c') : '';
+const today=new Date(); today.setHours(0,0,0,0);
+const cfg=page ? classConfig(page) : null;
+const logic=cfg ? ClassLogic(cfg) : null;
+let filter=p.get('show')==='pt' ? 'pt' : 'all';
+
+if(page) document.getElementById('back').href=page;
+if(cfg){ document.getElementById('title').textContent='📋 '+cfg.TITLE+' · All Tasks'; document.title='All Tasks · '+cfg.TITLE; }
+
+// Tasks tab -> [{id, name, unit, assigned, due}]
+function readTasks(text){
+  const rows=logic.parseCSV(text);
+  const at=rows.findIndex(r=>r.some(c=>norm(c)==='id') && r.some(c=>norm(c)==='task'));
+  if(at<0) return [];
+  const h={}; rows[at].forEach((c,j)=>{ const k=norm(c); if(k && !(k in h)) h[k]=j; });
+  const col=(r,...names)=>{ for(const n of names) if(n in h) return (r[h[n]]||'').trim(); return ''; };
+  const out=[];
+  for(const r of rows.slice(at+1)){
+    const name=col(r,'task'); if(!name) continue;
+    const assigned=logic.parseDateCell(col(r,'assigned','assigned date'),cfg.FALL_YEAR);
+    const due=logic.parseDateCell(col(r,'due','due date'),cfg.FALL_YEAR);
+    if(!assigned) continue;
+    out.push({ id:(col(r,'id')||idOf(name)).toLowerCase(), name, unit:col(r,'unit')||'Other tasks', assigned, due });
+  }
+  return out.sort((a,b)=>a.assigned-b.assigned);
+}
+const isPT=t=>/^pt\d/i.test(t.id) || /^performance task/i.test(t.name);
+
+function linkFor(t){
+  return 'task.html?'+new URLSearchParams({c:page, task:t.name}).toString();
+}
+
+function dateText(t){
+  if(t.assigned>today) return 'Starts '+shortDate(t.assigned);
+  if(!t.due) return 'Assigned '+shortDate(t.assigned);
+  const n=Math.round((t.due-today)/864e5);
+  return n<0 ? 'Was due '+shortDate(t.due) : n===0 ? 'Due today!' : 'Due '+shortDate(t.due);
+}
+
+function itemHtml(t){
+  const cur=t.assigned<=today && t.due && t.due>=today;
+  const cls=['item', isPT(t)?'is-pt':'', cur?'cur':'', t.assigned>today?'later':''].filter(Boolean).join(' ');
+  return `<li class="${cls}"><a href="${esc(linkFor(t))}"><span class="nm">${isPT(t)?'📝':'📌'} ${esc(t.name)}${cur?'<span class="badge now">Now</span>':''}</span><span class="dt">${esc(dateText(t))}</span></a></li>`;
+}
+
+let lastText=null, allTasks=[];
+function draw(){
+  const app=document.getElementById('app');
+  app.querySelectorAll('.filters,.units,.empty,.err').forEach(n=>n.remove());
+  // This semester's tasks (or, between semesters, the next semester's)
+  let tasks=allTasks.filter(t=>term(t.assigned)===term(today));
+  if(!tasks.length){ const next=allTasks.find(t=>t.assigned>today); tasks=next ? allTasks.filter(t=>term(t.assigned)===term(next.assigned)) : allTasks; }
+  const ptCount=tasks.filter(isPT).length;
+  const bar=el(`<div class="filters" role="group" aria-label="Show">
+    <button type="button" data-f="all" class="${filter==='all'?'on':''}">All tasks (${tasks.length})</button>
+    <button type="button" data-f="pt" class="${filter==='pt'?'on':''}">📝 Performance tasks (${ptCount})</button></div>`);
+  bar.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-f]'); if(!b) return;
+    filter=b.dataset.f;
+    const u=new URL(location.href); if(filter==='pt') u.searchParams.set('show','pt'); else u.searchParams.delete('show');
+    history.replaceState(null,'',u.pathname.split('/').pop()+u.search);
+    draw();
+  });
+  app.append(bar);
+  const shown=filter==='pt' ? tasks.filter(isPT) : tasks;
+  if(!shown.length){ app.append(el('<p class="empty">No tasks here yet.</p>')); return; }
+  // Group by unit, in the order the units start
+  const groups=[], byUnit={};
+  for(const t of shown){
+    const k=norm(t.unit);
+    if(!byUnit[k]){ byUnit[k]={unit:t.unit, tasks:[]}; groups.push(byUnit[k]); }
+    byUnit[k].tasks.push(t);
+  }
+  // The current unit = the unit of the newest task assigned so far
+  const sofar=tasks.filter(t=>t.assigned<=today);
+  const curUnit=sofar.length ? norm(sofar[sofar.length-1].unit) : '';
+  const wrap=el('<div class="units"></div>');
+  for(const g of groups){
+    const now=norm(g.unit)===curUnit;
+    wrap.append(el(`<section class="card unit${now?' now':''}" aria-label="${esc(g.unit)}">
+      <h2><span>${esc(g.unit)}</span>${now?'<span class="tag">📍 This unit</span>':''}</h2>
+      <ul class="list">${g.tasks.map(itemHtml).join('')}</ul></section>`));
+  }
+  app.append(wrap);
+}
+
+function render(text){
+  if(text===lastText) return;
+  lastText=text;
+  const l=document.getElementById('loading'); if(l) l.remove();
+  allTasks=readTasks(text);
+  draw();
+}
+
+async function main(){
+  const app=document.getElementById('app');
+  if(!cfg || !cfg.TASKS_CSV){
+    const l=document.getElementById('loading'); if(l) l.remove();
+    app.append(el(`<div class="err"><b>This class doesn't have a task list yet.</b></div>`));
+    return;
+  }
+  // Same saved copy as the task page: show it right away, then swap in the live tab if it changed
+  const KEY='taskpage-'+cfg.KEY+'-csv';
+  const saved=recall(KEY);
+  if(saved) render(saved);
+  try{
+    const live=await fetchText(cfg.TASKS_CSV);
+    if(live && !/<html/i.test(live.slice(0,500)) && readTasks(live).length){ store(KEY,live); render(live); }
+    else if(!saved) throw new Error('empty');
+  }catch(e){
+    console.warn('Could not load the Tasks tab',e);
+    if(!saved){
+      const l=document.getElementById('loading'); if(l) l.remove();
+      app.append(el(`<div class="err"><b>The task list didn't load.</b> Check your Wi-Fi and refresh.</div>`));
+    }
+  }
+}
+main();
+</script>
+</body>
+</html>

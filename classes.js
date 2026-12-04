@@ -16,6 +16,12 @@
      FALL_YEAR                  - the year the school year starts (dates from July on are this year)
      TASKS_CSV                  - the "Publish to web" CSV link for the sheet's Tasks tab. When it's set, each Essential Task
                                   button opens task.html: the task's description, its upload form and an Essential Tasks box.
+     SUBMIT_FORM                - one Google Form for turning in every task (email, which task, share link).
+                                  When it's set, every task page's Turn it in button opens this form instead of the
+                                  Form Link on the Tasks tab. Blank = each task's own Form Link.
+     SUBMIT_TASK_ENTRY          - the form's "Which task" question ID (like 'entry.123456789'), so the form opens with
+                                  the task already picked. The setup script prints it. Blank = students pick it themselves.
+     Task list: with TASKS_CSV set, tasks.html?c=<page> lists every task, and the class page gets a See all tasks button.
      HIDDEN: true               - hides the class's button on the Home page and in the top menu.
                                   The page still works at its address, and the teacher dashboard still shows it.
                                   Delete the line (or set it to false) to bring the button back.
@@ -53,6 +59,8 @@ window.CLASSES = [
     WARMUP_APP: 'https://dladunlea.github.io/Physics_Warmup/',
     CHECKIN_FORM: 'https://docs.google.com/forms/d/e/1FAIpQLSduj7sW8lRFVLmec-krwWM9lquGiy2xbBv24jTihz0s9otoIQ/viewform',
     TASKS_CSV: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQQLUiiW6Cxw6Xs0aGfVo6CDQ8c7iJ_mTaGrmLVzJobrkJRE6l_L0NnAMH_CxGLjAEo5Bn6puXLlqEi/pub?gid=444000222&single=true&output=csv',
+    SUBMIT_FORM: '',         // paste the Turn In form's link here (the one ending in /viewform)
+    SUBMIT_TASK_ENTRY: '',   // paste the entry ID the setup script prints, like 'entry.123456789'
     APPS: [],   // e.g. { match: /Topic 2\b/, name: 'Kinematics Review', url: 'https://...' }
     LABELS: { task: 'Essential Task', honors: 'Honors', practicePrefix: 'Textbook: ' },
     SIDE: 'honors',
