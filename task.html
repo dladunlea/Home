@@ -69,6 +69,7 @@ const DAY=864e5;
 const longDate=d=>d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
 const shortDate=d=>d.toLocaleDateString('en-US',{weekday:'short'})+' '+(d.getMonth()+1)+'/'+d.getDate();
 const term=d=>d.getFullYear()+(d.getMonth()<6?'-spring':'-fall');   // a semester class repeats its tasks
+const isHonors=t=>/^\d+h$/i.test(t.id);   // honors tasks (1H, 2H…) have their own box on the class page
 
 // One description line: "Name | https://…" becomes a link; [text](https://…) and bare links work inside a sentence
 function lineHtml(line){
@@ -155,7 +156,7 @@ function dueText(t){
 
 // The Essential Tasks box: today's task as a button, then past tasks from this unit as links, newest first
 function tasksBox(tasks, cur){
-  const sameTerm=tasks.filter(t=>term(t.assigned)===term(asOf));
+  const sameTerm=tasks.filter(t=>term(t.assigned)===term(asOf) && !isHonors(t));
   // Today's task = the newest one assigned on or before the day (it stays the button until the next one starts)
   const sofar=sameTerm.filter(t=>t.assigned<=asOf);
   const newest=sofar.length ? sofar[sofar.length-1].assigned.getTime() : null;
@@ -249,6 +250,7 @@ function render(text){
     return;
   }
   document.title=t.name+(cfg?' · '+cfg.TITLE:'');
+  if(cfg && isHonors(t)) document.getElementById('title').textContent='⭐ '+cfg.TITLE+' · Honors';
   const lay=el('<div class="layout"><div class="main"></div><aside class="side"></aside></div>');
   lay.querySelector('.main').append(el(taskCard(t)), el(turnInCard(t)));
   lay.querySelector('.side').append(el(tasksBox(tasks,t)));
