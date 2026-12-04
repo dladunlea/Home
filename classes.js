@@ -59,8 +59,8 @@ window.CLASSES = [
     WARMUP_APP: 'https://dladunlea.github.io/Physics_Warmup/',
     CHECKIN_FORM: 'https://docs.google.com/forms/d/e/1FAIpQLSduj7sW8lRFVLmec-krwWM9lquGiy2xbBv24jTihz0s9otoIQ/viewform',
     TASKS_CSV: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQQLUiiW6Cxw6Xs0aGfVo6CDQ8c7iJ_mTaGrmLVzJobrkJRE6l_L0NnAMH_CxGLjAEo5Bn6puXLlqEi/pub?gid=444000222&single=true&output=csv',
-    SUBMIT_FORM: '',         // paste the Turn In form's link here (the one ending in /viewform)
-    SUBMIT_TASK_ENTRY: '',   // paste the entry ID the setup script prints, like 'entry.123456789'
+    SUBMIT_FORM: 'https://docs.google.com/forms/d/e/1FAIpQLSe8beV0cnXeLp4Ow9g7n1wZAkp72I7zlqQVSumyUXmITKjh9Q/viewform',         // paste the Turn In form's link here (the one ending in /viewform)
+    SUBMIT_TASK_ENTRY: 'entry.1871570021',   // paste the entry ID the setup script prints, like 'entry.123456789'
     APPS: [],   // e.g. { match: /Topic 2\b/, name: 'Kinematics Review', url: 'https://...' }
     LABELS: { task: 'Essential Task', honors: 'Honors', practicePrefix: 'Textbook: ' },
     SIDE: 'honors',
