@@ -105,10 +105,7 @@ function linkFor(t){
 }
 
 function dateText(t){
-  if(t.assigned>today) return 'Starts '+shortDate(t.assigned);
-  if(!t.due) return 'Assigned '+shortDate(t.assigned);
-  const n=Math.round((t.due-today)/864e5);
-  return n<0 ? 'Was due '+shortDate(t.due) : n===0 ? 'Due today!' : 'Due '+shortDate(t.due);
+  return 'Assigned '+shortDate(t.assigned);
 }
 
 function itemHtml(t){
