@@ -46,7 +46,7 @@
 /* All tasks page: every task on the class's Tasks tab, grouped by unit, each one opening its task page.
    Opened from the class page's See all tasks button: tasks.html?c=physics.html
      c    = the class page (its TASKS_CSV setting in classes.js is the published Tasks tab)
-     show = pt to open on Performance Tasks only */
+     show = pt or honors to open on Performance Tasks or Honors only */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const el=html=>{ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; };
 const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
@@ -75,7 +75,7 @@ const page=/^[\w-]+\.html$/.test(p.get('c')||'') ? p.get('c') : '';
 const today=new Date(); today.setHours(0,0,0,0);
 const cfg=page ? classConfig(page) : null;
 const logic=cfg ? ClassLogic(cfg) : null;
-let filter=p.get('show')==='pt' ? 'pt' : 'all';
+let filter=['pt','honors'].includes(p.get('show')) ? p.get('show') : 'all';
 
 if(page) document.getElementById('back').href=page;
 if(cfg){ document.getElementById('title').textContent='📋 '+cfg.TITLE+' · All Tasks'; document.title='All Tasks · '+cfg.TITLE; }
@@ -98,6 +98,7 @@ function readTasks(text){
   return out.sort((a,b)=>a.assigned-b.assigned);
 }
 const isPT=t=>/^pt\d/i.test(t.id) || /^performance task/i.test(t.name);
+const isHonors=t=>/^\d+h$/i.test(t.id);
 
 function linkFor(t){
   return 'task.html?'+new URLSearchParams({c:page, task:t.name}).toString();
@@ -113,7 +114,7 @@ function dateText(t){
 function itemHtml(t){
   const cur=t.assigned<=today && t.due && t.due>=today;
   const cls=['item', isPT(t)?'is-pt':'', cur?'cur':'', t.assigned>today?'later':''].filter(Boolean).join(' ');
-  return `<li class="${cls}"><a href="${esc(linkFor(t))}"><span class="nm">${isPT(t)?'📝':'📌'} ${esc(t.name)}${cur?'<span class="badge now">Now</span>':''}</span><span class="dt">${esc(dateText(t))}</span></a></li>`;
+  return `<li class="${cls}"><a href="${esc(linkFor(t))}"><span class="nm">${isPT(t)?'📝':isHonors(t)?'⭐':'📌'} ${esc(t.name)}${cur?'<span class="badge now">Now</span>':''}</span><span class="dt">${esc(dateText(t))}</span></a></li>`;
 }
 
 let lastText=null, allTasks=[];
@@ -123,19 +124,20 @@ function draw(){
   // This semester's tasks (or, between semesters, the next semester's)
   let tasks=allTasks.filter(t=>term(t.assigned)===term(today));
   if(!tasks.length){ const next=allTasks.find(t=>t.assigned>today); tasks=next ? allTasks.filter(t=>term(t.assigned)===term(next.assigned)) : allTasks; }
-  const ptCount=tasks.filter(isPT).length;
+  const ptCount=tasks.filter(isPT).length, hCount=tasks.filter(isHonors).length;
   const bar=el(`<div class="filters" role="group" aria-label="Show">
     <button type="button" data-f="all" class="${filter==='all'?'on':''}">All tasks (${tasks.length})</button>
-    <button type="button" data-f="pt" class="${filter==='pt'?'on':''}">📝 Performance tasks (${ptCount})</button></div>`);
+    <button type="button" data-f="pt" class="${filter==='pt'?'on':''}">📝 Performance tasks (${ptCount})</button>
+    ${hCount?`<button type="button" data-f="honors" class="${filter==='honors'?'on':''}">⭐ Honors (${hCount})</button>`:''}</div>`);
   bar.addEventListener('click',e=>{
     const b=e.target.closest('button[data-f]'); if(!b) return;
     filter=b.dataset.f;
-    const u=new URL(location.href); if(filter==='pt') u.searchParams.set('show','pt'); else u.searchParams.delete('show');
+    const u=new URL(location.href); if(filter!=='all') u.searchParams.set('show',filter); else u.searchParams.delete('show');
     history.replaceState(null,'',u.pathname.split('/').pop()+u.search);
     draw();
   });
   app.append(bar);
-  const shown=filter==='pt' ? tasks.filter(isPT) : tasks;
+  const shown=filter==='pt' ? tasks.filter(isPT) : filter==='honors' ? tasks.filter(isHonors) : tasks;
   if(!shown.length){ app.append(el('<p class="empty">No tasks here yet.</p>')); return; }
   // Group by unit, in the order the units start
   const groups=[], byUnit={};
