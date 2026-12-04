@@ -149,6 +149,8 @@ function draw(){
   // The current unit = the unit of the newest task assigned so far
   const sofar=tasks.filter(t=>t.assigned<=today);
   const curUnit=sofar.length ? norm(sofar[sofar.length-1].unit) : '';
+  // Inside each unit: tasks in the order they're assigned, then the honors task at the end
+  groups.forEach(g=>g.tasks.sort((a,b)=>(isHonors(a)-isHonors(b)) || (a.assigned-b.assigned)));
   const wrap=el('<div class="units"></div>');
   for(const g of groups){
     const now=norm(g.unit)===curUnit;
