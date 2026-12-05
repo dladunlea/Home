@@ -828,6 +828,15 @@ const Site = (() => {
     if (!unit) return '';
     return `<section class="card" aria-label="This unit"> <p class="unit-name">${esc(shortName(unit.name))}</p> <p class="unit-q">${esc(unit.question)}</p> <div class="wwh"> <div><b>WHAT</b>${esc(unit.what.replace(/^WHAT:\s*/i, ''))}</div> <div><b>WHY</b>${esc(unit.why.replace(/^WHY:\s*/i, ''))}</div> <div><b>HOW</b>${esc(unit.how.replace(/^HOW:\s*/i, ''))}</div> </div></section>`;
   }
+  /* One checklist row: the checkbox checks it off; tapping the task's name opens it (same as its Open button).
+     Pages on this site (task, exit ticket, video) open in the same tab; everything else in a new tab. */
+  function checklistRow(t) {
+    const link = t.url
+      ? ` href="${esc(t.url)}"${t.app ? ` data-app="${esc(t.app)}"` : ''}${/^(exit|video|task)\.html/.test(t.url) ? '' : ' target="_blank" rel="noopener"'}`
+      : '';
+    const body = `<div class="t-title">${t.icon} ${esc(t.title)}${t.optional ? '<span class="opt">OPTIONAL</span>' : ''}</div>${t.sub ? `<div class="t-sub">${esc(t.sub)}</div>` : ''}`;
+    return ` <li class="task" data-id="${t.id}"> <label class="t-hit"><input type="checkbox" aria-label="Mark ${esc(t.title)} done"></label> ${link ? `<a class="t-body t-open"${link}>${body}</a>` : `<div class="t-body">${body}</div>`} ${link ? `<a class="btn"${link}>${t.btn || 'Open'}</a>` : ''} </li>`;
+  }
   function taskCard(day, todayIso, picked) {
     if (!day) return '';
     const isToday = day.iso === todayIso;
@@ -840,12 +849,7 @@ const Site = (() => {
         : 'Next Class: ' + wk;
     const tasks = tasksFor(day);
     const pt = day.topic.match(PT_RE) || (day.task || '').match(PT_RE);
-    const items = tasks
-      .map(
-        (t) =>
-          ` <li class="task" data-id="${t.id}"> <label class="t-hit"><input type="checkbox" aria-label="Mark ${esc(t.title)} done"> <div class="t-body"><div class="t-title">${t.icon} ${esc(t.title)}${t.optional ? '<span class="opt">OPTIONAL</span>' : ''}</div> ${t.sub ? `<div class="t-sub">${esc(t.sub)}</div>` : ''}</div></label> ${t.url ? `<a class="btn" href="${esc(t.url)}"${/^(exit|video|task)\.html/.test(t.url) ? '' : ' target="_blank" rel="noopener"'}>${t.btn || 'Open'}</a>` : ''} </li>`,
-      )
-      .join('');
+    const items = tasks.map(checklistRow).join('');
     return `<section class="card" id="today" aria-label="${esc(heading)}"> <div class="day-head"><h2>${esc(heading)}</h2><span class="progress" id="prog"></span></div> <p class="day-topic">${esc(longDate(day.date))} · ${esc(day.topic)}${day.lessonFrom ? ` <span class="t-sub">(planned for ${esc(day.lessonFrom.label)})</span>` : ''}</p> ${pt ? `<div class="banner">📝 ${esc(pt[0])} ${isToday ? 'is today. Show your work and do your best!' : day.iso < todayIso ? 'was on this day.' : 'is on this day. Show your work and do your best!'}</div>` : ''} ${tasks.length ? `<div class="bar"><span id="barfill"></span></div><ul class="tasks">${items}</ul><p class="yay" id="yay" hidden>🎉 All done. Nice work!</p>` : '<p class="t-sub">No checklist items for this day.</p>'} ${CONFIG.TASKS_CSV && CONFIG.file ? `<p class="all-tasks"><a class="btn light" href="tasks.html?c=${encodeURIComponent(CONFIG.file)}">📋 See all tasks</a></p>` : ''} </section>`;
   }
   function wireTasks(day) {
@@ -1194,12 +1198,7 @@ const Site = (() => {
     return 'sch';
   }
   function checklistItems(tasks) {
-    return tasks
-      .map(
-        (t) =>
-          ` <li class="task" data-id="${t.id}"> <label class="t-hit"><input type="checkbox" aria-label="Mark ${esc(t.title)} done"> <div class="t-body"><div class="t-title">${t.icon} ${esc(t.title)}</div>${t.sub ? `<div class="t-sub">${esc(t.sub)}</div>` : ''}</div></label> ${t.url ? `<a class="btn" href="${esc(t.url)}"${t.app ? ` data-app="${esc(t.app)}"` : ''}${/^video\.html/.test(t.url) ? '' : ' target="_blank" rel="noopener"'}>${t.btn || 'Open'}</a>` : ''} </li>`,
-      )
-      .join('');
+    return tasks.map(checklistRow).join('');
   }
   function advisoryMainHtml(focus, isToday, todayDay, xb, anns) {
     let html = '';
