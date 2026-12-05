@@ -666,6 +666,7 @@ function classConfig(key) {
     activeAnnouncements,
     openXBlock,
     upcomingEvents,
+    parseDateCell,
   } = ClassLogic(CONFIG);
   const ADVISORY = CONFIG.LAYOUT === 'advisory';
   /* ---------- Loading: show the saved copy right away, then swap in the live sheet if it changed ---------- */ const CACHE_KEY =
@@ -903,13 +904,47 @@ function classConfig(key) {
     }
     return groups.filter((g) => g.due).sort((x, y) => x.due.date - y.due.date);
   }
-  function honorsBox(days, todayIso, today) {
-    const gs = honorsGroups(days);
+  /* Honors box from the Tasks tab (when TASKS_CSV is set): every row whose ID is like 1H, 2H… with its Assigned and Due dates.
+     Its Open button goes to that task's page on this site. */ function honorsFromTasks(text) {
+    if (!text || /<html/i.test(text.slice(0, 500))) return null;
+    const rows = parseCSV(text),
+      key = (c) => (c || '').trim().toLowerCase();
+    const at = rows.findIndex((r) => r.some((c) => key(c) === 'id') && r.some((c) => key(c) === 'task'));
+    if (at < 0) return null;
+    const h = {};
+    rows[at].forEach((c, j) => {
+      if (key(c) && !(key(c) in h)) h[key(c)] = j;
+    });
+    const col = (r, ...names) => {
+      for (const n of names) if (n in h) return (r[h[n]] || '').trim();
+      return '';
+    };
+    const when = (d) => ({
+      date: d,
+      iso: isoOf(d),
+      label: d.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + (d.getMonth() + 1) + '/' + d.getDate(),
+    });
+    const gs = [];
+    for (const r of rows.slice(at + 1)) {
+      const id = col(r, 'id'),
+        name = col(r, 'task');
+      if (!name || !/^\d+h$/i.test(id)) continue;
+      const a = parseDateCell(col(r, 'assigned', 'assigned date'), CONFIG.FALL_YEAR),
+        d = parseDateCell(col(r, 'due', 'due date'), CONFIG.FALL_YEAR);
+      if (!a || !d) continue;
+      const url = CONFIG.file ? 'task.html?' + new URLSearchParams({ c: CONFIG.file, task: name, d: isoOf(a) }).toString() : '';
+      gs.push({ name, url, assigned: when(a), due: when(d), self: true });
+    }
+    return gs.length ? gs.sort((x, y) => x.due.date - y.due.date) : null;
+  }
+  function honorsBox(days, todayIso, today, tasksText) {
+    const gs = honorsFromTasks(tasksText) || honorsGroups(days);
     const term = (d) => d.getFullYear() + (d.getMonth() < 6 ? '-spring' : '-fall'); // a semester class repeats its honors tasks
     const up = gs.find((g) => g.due.iso >= todayIso && (!g.assigned || g.assigned.iso <= todayIso));
     const pastAll = gs.filter((g) => g.due.iso < todayIso && term(g.due.date) === term(today)).reverse(),
       past = pastAll[0];
-    const btn = (g) => (g.url ? `<a class="btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open</a>` : '');
+    const tgt = (g) => (g.self ? '' : ' target="_blank" rel="noopener"'); // task pages on this site open in the same tab
+    const btn = (g) => (g.url ? `<a class="btn" href="${esc(g.url)}"${tgt(g)}>Open</a>` : '');
     const away = (g) => {
       const n = Math.round((g.due.date - today) / 864e5);
       return n <= 0 ? 'Due today!' : n === 1 ? 'Due tomorrow' : `Due ${g.due.label} · ${n} days away`;
@@ -921,7 +956,7 @@ function classConfig(key) {
       html += `<div class="pt"><div class="lbl">Past honors task</div><div class="name">${esc(past.name)}</div><div class="when">Was due ${esc(past.due.label)}</div>${btn(past)}`;
       const older = pastAll.slice(1);
       if (older.length)
-        html += `<div class="lbl" style="margin-top:12px">Earlier honors tasks</div><ul class="more">${older.map((g) => `<li>${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.name)}</a>` : esc(g.name)}</li>`).join('')}</ul>`;
+        html += `<div class="lbl" style="margin-top:12px">Earlier honors tasks</div><ul class="more">${older.map((g) => `<li>${g.url ? `<a href="${esc(g.url)}"${tgt(g)}>${esc(g.name)}</a>` : esc(g.name)}</li>`).join('')}</ul>`;
       html += '</div>';
     }
     if (!up && !past) html += '<p class="t-sub">No honors tasks right now.</p>';
@@ -1006,7 +1041,8 @@ function classConfig(key) {
     const l = document.getElementById('loading');
     if (l) l.remove();
   };
-  /* ---------- Draw the page from a copy of the sheet ---------- */ function render(text) {
+  /* ---------- Draw the page from a copy of the sheet ---------- */ function render(text, extra) {
+    const tasksText = (extra && extra.tasks) || '';
     const p = new URLSearchParams(location.search); // re-read: a picked ?day= survives a redraw
     const model = buildModel(parseCSV(text), CONFIG.FALL_YEAR);
     const focus = pickDay(model.days, todayIso);
@@ -1024,11 +1060,11 @@ function classConfig(key) {
       if (view === 'scroll') content.append(el(calendar(model, focus, todayIso)));
       if (view === 'study')
         content.append(
-          el(CONFIG.SIDE === 'honors' ? honorsBox(model.days, todayIso, today) : ptBox(groups, todayIso, today)),
+          el(CONFIG.SIDE === 'honors' ? honorsBox(model.days, todayIso, today, tasksText) : ptBox(groups, todayIso, today)),
         );
     } else {
       const layout = el(
-        `<div class="layout"><div class="main"></div> <aside class="side">${CONFIG.SIDE === 'honors' ? honorsBox(model.days, todayIso, today) : ptBox(groups, todayIso, today)}${calendar(model, focus, todayIso)}</aside></div>`,
+        `<div class="layout"><div class="main"></div> <aside class="side">${CONFIG.SIDE === 'honors' ? honorsBox(model.days, todayIso, today, tasksText) : ptBox(groups, todayIso, today)}${calendar(model, focus, todayIso)}</aside></div>`,
       );
       content.append(layout);
       /* Tap a day on the calendar to see that day's unit card and checklist (?day=2026-09-15 opens one directly). The Study box and calendar stay the same. A picked day shows the lesson written on that row (no Shift). */ const mainEl =
@@ -1310,7 +1346,11 @@ function classConfig(key) {
       return;
     }
     const draw = ADVISORY ? renderAdvisory : render; // Advisory also reads its Announcements and X-Block tabs
-    const EXTRA = ADVISORY ? { ann: CONFIG.ANNOUNCEMENTS_CSV, xb: CONFIG.XBLOCK_CSV } : {};
+    const EXTRA = ADVISORY
+      ? { ann: CONFIG.ANNOUNCEMENTS_CSV, xb: CONFIG.XBLOCK_CSV }
+      : CONFIG.SIDE === 'honors' && CONFIG.TASKS_CSV
+        ? { tasks: CONFIG.TASKS_CSV } // the Honors box reads the Tasks tab
+        : {};
     const extraKeys = Object.keys(EXTRA).filter((k) => EXTRA[k]);
     const savedExtra = () => {
       const o = {};
