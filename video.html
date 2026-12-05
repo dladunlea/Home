@@ -50,8 +50,7 @@
    place of UC) is kept newest-first by YouTube, so it always opens on the latest video,
    e.g. DLA TV: l=UUlrk8BLy-fnhz_g2xGnmH1A
    Uses YouTube's privacy-enhanced player (youtube-nocookie.com). */
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const el=html=>{ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; };
+const { esc, el } = Site;
 
 async function main(){
   const p=new URLSearchParams(location.search);
