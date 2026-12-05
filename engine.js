@@ -4,8 +4,8 @@
     TITLE: 'Class',
     SUBTITLE: 'Mrs. Dunlea · C119',
     CSV_URL: '',
-    SHEET_ID: '',
-    SHEET_TAB: 'Student View',
+    TASKS_CSV: '',
+    UNITS_CSV: '',
     FALL_YEAR: 2026,
     WARMUP_APP: '',
     CHECKIN_FORM: '',
@@ -15,9 +15,16 @@ function classConfig(key) {
   const c = (window.CLASSES || []).find((x) => x.key === key || x.file === key);
   return c ? Object.assign({}, CLASS_DEFAULTS, { KEY: c.key }, c) : null;
 }
-/* The calendar logic (reading the sheet, picking the day, building the checklist). The teacher dashboard uses this too, so it always matches what students see. */ function ClassLogic(
-  CONFIG,
-) {
+/* ===== Site: the shared toolkit every page uses (class pages, task page, task list, exit ticket, video) ===== */
+const Site = (() => {
+  const esc = (s) =>
+    String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const el = (html) => {
+    const t = document.createElement('template');
+    t.innerHTML = html.trim();
+    return t.content.firstElementChild;
+  };
+  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
   function parseCSV(text) {
     const rows = [];
     let row = [],
@@ -50,21 +57,202 @@ function classConfig(key) {
     }
     return rows.map((r) => r.map((s) => s.trim()));
   }
-  function isoOf(d) {
-    return (
-      d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
-    );
-  } // Dates like "Mon 8/24", "Monday 8/24", "8/24" or "8/24/2026"
+  const isoOf = (d) =>
+    d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  // Dates like "Mon 8/24/26", "8/18", "8/18/2026" or "2026-08-18". No year: July–December is the fall year.
+  function parseDateCell(s, fallYear) {
+    s = (s || '').trim();
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return new Date(+m[1], m[2] - 1, +m[3]);
+    m = s.match(/^(?:[A-Za-z]+,?\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+    if (!m) return null;
+    const mo = +m[1],
+      dd = +m[2];
+    let yr = m[3] ? +m[3] : mo >= 7 ? fallYear : fallYear + 1;
+    if (yr < 100) yr += 2000;
+    const d = new Date(yr, mo - 1, dd);
+    return isNaN(d) ? null : d;
+  }
+  // Finds the header row (the first row holding every name in `must`) and reads cells by header name
+  function headerMap(rows, must) {
+    const at = rows.findIndex((r) => must.every((h) => r.some((c) => norm(c) === h)));
+    if (at < 0) return null;
+    const map = {};
+    rows[at].forEach((h, j) => {
+      const k = norm(h);
+      if (k && !(k in map)) map[k] = j;
+    });
+    return {
+      at,
+      col: (r, ...names) => {
+        for (const n of names) if (map[n] != null) return (r[map[n]] || '').trim();
+        return '';
+      },
+    };
+  }
+  const isPage = (text) => !text || /<html/i.test(text.slice(0, 500)); // an error page instead of a sheet
+  async function fetchText(url) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), {
+        cache: 'no-store',
+        signal: ctl.signal,
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.text();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const store = (k, v) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch (e) {}
+  };
+  const recall = (k) => {
+    try {
+      return localStorage.getItem(k);
+    } catch (e) {
+      return null;
+    }
+  };
+  // Saved copy first (instant, works on slow Wi-Fi), then the live tab if it changed. ok(text) says whether a copy is usable.
+  async function savedThenLive(key, url, ok, draw) {
+    const saved = recall(key);
+    if (saved && ok(saved)) draw(saved);
+    try {
+      const live = await fetchText(url);
+      if (!isPage(live) && ok(live)) {
+        store(key, live);
+        if (live !== saved) draw(live);
+        return true;
+      }
+    } catch (e) {
+      console.warn('Could not load', url, e);
+    }
+    return !!(saved && ok(saved));
+  }
+  const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const shortDate = (d) => WEEKDAYS[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate();
+  const longDate = (d) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const term = (d) => d.getFullYear() + (d.getMonth() < 6 ? '-spring' : '-fall'); // a semester class repeats
+  // "4a: Balance a Dino" -> 4a, "Performance Task 3: Collisions" -> pt3, "PT3" -> pt3, "5H" -> 5h
+  function idOf(s) {
+    s = String(s || '').trim();
+    const pt = s.match(/^(?:performance task|pt)\s*#?\s*(\d+)\b/i);
+    if (pt) return 'pt' + pt[1];
+    const m = s.match(/^([0-9]+[a-z]?)\s*(?::|$)/i);
+    return m ? m[1].toLowerCase() : '';
+  }
+  const isHonors = (t) => /^\d+h$/i.test(t.id);
+  const isPT = (t) => /^pt\d/i.test(t.id) || /^performance task/i.test(t.name);
+  /* Tasks tab -> one entry per task per semester:
+     {id, name, unit, assigned, due, term, desc, time, instructions, samples, checklist, rubric, pathways, form}
+     A row with Fall Assigned/Fall Due and Spring Assigned/Spring Due is the same task both semesters;
+     a row with only one semester's dates is that semester's version. (Old layout: Assigned/Due.) */
+  function readTasks(text, fallYear) {
+    if (isPage(text)) return [];
+    const rows = parseCSV(text);
+    const H = headerMap(rows, ['id', 'task']);
+    if (!H) return [];
+    const out = [];
+    for (const r of rows.slice(H.at + 1)) {
+      const name = H.col(r, 'task');
+      if (!name) continue;
+      const base = {
+        id: (H.col(r, 'id') || idOf(name)).toLowerCase(),
+        name,
+        unit: H.col(r, 'unit'),
+        desc: H.col(r, 'description'),
+        form: H.col(r, 'form link', 'form'),
+        time: H.col(r, 'time', 'about how long'),
+        instructions: H.col(r, 'instructions', 'detailed instructions'),
+        samples: H.col(r, 'samples', 'student samples'),
+        checklist: H.col(r, 'checklist'),
+        rubric: H.col(r, 'rubric'),
+        pathways: H.col(r, 'pathways'),
+      };
+      [
+        ['fall assigned', 'fall due'],
+        ['spring assigned', 'spring due'],
+        ['assigned', 'due'],
+      ].forEach(([a, d]) => {
+        const assigned = parseDateCell(H.col(r, a), fallYear);
+        if (!assigned) return; // the due date is optional
+        out.push(Object.assign({}, base, { assigned, due: parseDateCell(H.col(r, d), fallYear), term: term(assigned) }));
+      });
+    }
+    return out.sort((a, b) => a.assigned - b.assigned);
+  }
+  // The task a calendar cell (an ID like 4b or PT4, or a full name) means on a given day: that semester's version
+  function taskFor(tasks, cell, date) {
+    const n = norm(cell),
+      id = idOf(cell) || n;
+    if (!n) return null;
+    let hits = tasks.filter((t) => norm(t.name) === n);
+    if (!hits.length) hits = tasks.filter((t) => t.id === id);
+    if (!hits.length) return null;
+    const same = date ? hits.filter((t) => t.term === term(date)) : [];
+    return (same.length ? same : hits)[0];
+  }
+  /* Units tab -> one entry per unit per semester: {name, question, what, why, how, start}
+     Columns: Unit, Question, What, Why, How, Fall Start, Spring Start (a blank start = not that semester) */
+  function readUnits(text, fallYear) {
+    if (isPage(text)) return [];
+    const rows = parseCSV(text);
+    const H = headerMap(rows, ['unit']);
+    if (!H) return [];
+    const out = [];
+    for (const r of rows.slice(H.at + 1)) {
+      const name = H.col(r, 'unit');
+      if (!name) continue;
+      const u = { name, question: H.col(r, 'question'), what: H.col(r, 'what'), why: H.col(r, 'why'), how: H.col(r, 'how') };
+      ['fall start', 'spring start', 'start'].forEach((k) => {
+        const start = parseDateCell(H.col(r, k), fallYear);
+        if (start) out.push(Object.assign({}, u, { start }));
+      });
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+  return {
+    esc,
+    el,
+    norm,
+    parseCSV,
+    isoOf,
+    parseDateCell,
+    headerMap,
+    isPage,
+    fetchText,
+    store,
+    recall,
+    savedThenLive,
+    WEEKDAYS,
+    shortDate,
+    longDate,
+    term,
+    idOf,
+    isHonors,
+    isPT,
+    readTasks,
+    taskFor,
+    readUnits,
+  };
+})();
+/* The calendar logic (reading the sheet, picking the day, building the checklist) */ function ClassLogic(
+  CONFIG,
+) {
+  const { parseCSV, isoOf, parseDateCell, headerMap } = Site;
+  // Dates like "Mon 8/24", "Monday 8/24", "8/24" or "8/24/2026"
   const DAY_RE = /^(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*,?\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/i;
-  const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; // Columns are found by their header name, so they can be in any order in the sheet.
+  const WEEKDAYS = Site.WEEKDAYS; // Columns are found by their header name, so they can be in any order in the sheet.
   const COLUMN_NAMES = {
     week: ['week'],
     date: ['date'],
     topic: ['topic'],
     wu: ['warm up', 'warm-up', 'warmup'],
     cp: ['checkpoint', 'quiz'],
-    wuLink: ['wu link', 'warm up link', 'warm-up link'],
-    etLink: ['et link', 'exit ticket link'],
     practice: ['practice', 'practice problems'],
     tasks: ['tasks'],
     et: ['exit ticket', 'check in', 'check-in'],
@@ -74,33 +262,14 @@ function classConfig(key) {
     sub: ['replace tasks with', 'substitute task', 'sub task'],
     app: ['web app', 'web apps', 'app', 'apps'],
     task: ['essential task', "today's task", 'task', 'daily task'],
-    taskLink: ['essential task link', 'task link'],
-    honors: ['honors'],
-    honorsLink: ['honors link'],
-    announce: ['announcement', 'announcements'],
-    announceLink: ['announcement link', 'announcements link'],
     shift: ['shift'],
   };
-  const OLD_POSITIONS = {
-    week: 0,
-    date: 1,
-    topic: 2,
-    wu: 3,
-    cp: 4,
-    wuLink: 5,
-    etLink: 6,
-    practice: 7,
-    et: 8,
-    what: 9,
-    why: 10,
-    how: 11,
-    sub: 12,
-  };
+
   function columnMap(rows) {
     const header = rows.find(
       (r) => (r[0] || '').trim().toLowerCase() === 'week' && (r[1] || '').trim().toLowerCase() === 'date',
     );
-    if (!header) return Object.assign({}, OLD_POSITIONS);
+    if (!header) return {};
     const norm = header.map((h) => (h || '').trim().toLowerCase());
     const map = {};
     for (const [key, names] of Object.entries(COLUMN_NAMES)) {
@@ -109,8 +278,12 @@ function classConfig(key) {
     }
     return map;
   }
-  function buildModel(rows, fallYear) {
+  /* opts.tasks: the Tasks tab (Site.readTasks). An Essential Task cell holding an ID (4b, PT4) shows that task's name.
+     opts.units: the Units tab (Site.readUnits). When it has units, they replace the unit header rows on the Calendar. */
+  function buildModel(rows, fallYear, opts = {}) {
     const C = columnMap(rows);
+    const tasks = opts.tasks || [],
+      units = opts.units && opts.units.length ? opts.units : null;
     const get = (r, k) => {
       const v = (C[k] == null ? '' : r[C[k]] || '').trim();
       return /^(none\b.*|—|-)$/i.test(v) ? '' : v;
@@ -146,38 +319,29 @@ function classConfig(key) {
           topic,
           wu: get(r, 'wu'),
           cp: get(r, 'cp'),
-          wuLink: get(r, 'wuLink'),
-          etLink: get(r, 'etLink'),
           practice: get(r, 'practice'),
           tasks: get(r, 'tasks'),
           et: get(r, 'et'),
           sub: get(r, 'sub'),
           app: get(r, 'app'),
           task: get(r, 'task'),
-          taskLink: get(r, 'taskLink'),
-          honors: get(r, 'honors'),
-          honorsLink: get(r, 'honorsLink'),
-          announce: get(r, 'announce'),
-          announceLink: get(r, 'announceLink'),
-          section: sec,
-        }; // "Name | https://link" in the Essential Task or Honors cell becomes the name plus a button
-        [
-          ['task', 'taskLink'],
-          ['honors', 'honorsLink'],
-        ].forEach(([k, lk]) => {
-          const m = day[k].match(/\s*\|?\s*(https?:\/\/\S+)\s*$/);
-          if (m) {
-            day[k] = day[k].slice(0, m.index).trim();
-            if (!day[lk]) day[lk] = m[1];
-          }
-        });
+          taskLink: '',
+          section: units ? null : sec,
+        }; // "Name | https://link" in the Essential Task cell becomes the name plus a button
+        const lm = day.task.match(/\s*\|?\s*(https?:\/\/\S+)\s*$/);
+        if (lm) {
+          day.taskLink = lm[1];
+          day.task = day.task.slice(0, lm.index).trim();
+        }
+        const t = day.task && tasks.length ? Site.taskFor(tasks, day.task, date) : null; // 4b -> "4b: Center of Mass Blobs"
+        if (t) day.task = t.name;
         day.testDay = C.wu != null && /\((?:test|exam|assessment) day\)/i.test(r[C.wu] || '');
         day.noSchool =
           /no school/i.test(topic) ||
-          !(topic || day.wu || day.cp || day.task || day.practice || day.tasks || day.et || day.announce);
+          !(topic || day.wu || day.cp || day.task || day.practice || day.tasks || day.et);
         days.push(day);
-        if (sec) sec.days.push(day);
-      } else if (a) {
+        if (sec && !units) sec.days.push(day);
+      } else if (a && !units) {
         sec = {
           name: a,
           question: get(r, 'topic'),
@@ -188,7 +352,28 @@ function classConfig(key) {
         };
         sections.push(sec);
       }
-    } // Which unit's What/Why/How goes with each section
+    }
+    // Units tab: each day belongs to the last unit that started on or before it
+    if (units) {
+      units.forEach((u) => sections.push(Object.assign({}, u, { days: [] })));
+      days.forEach((d) => {
+        let s = sections[0];
+        for (const x of sections) if (x.start <= d.date) s = x;
+        d.section = s;
+        s.days.push(d);
+      });
+      for (let i = sections.length - 1; i >= 0; i--) if (!sections[i].days.length) sections.splice(i, 1);
+    }
+    // No units at all (e.g. the Units tab didn't load): one plain section, so the calendar still shows every day
+    if (!sections.length && days.length) {
+      const all = { name: '', question: '', what: '', why: '', how: '', days: [] };
+      days.forEach((d) => {
+        d.section = all;
+        all.days.push(d);
+      });
+      sections.push(all);
+    }
+    // Which unit's What/Why/How goes with each section
     sections.forEach((s, i) => {
       if (s.what) {
         s.unit = s;
@@ -244,7 +429,7 @@ function classConfig(key) {
     const c = classDays(days);
     return c.find((d) => d.iso >= todayIso) || c[c.length - 1];
   }
-  /* SHIFT: when class is ahead or behind, today's checklist shows the lesson that many class days away. It counts straight through test and performance task days, so a pushed-back test moves with the shift. The warm-up/checkpoint, substitute task, honors and announcement stay with the real date; the calendar and side box never change. */ function lessonDay(
+  /* SHIFT: when class is ahead or behind, today's checklist shows the lesson that many class days away. It counts straight through test and performance task days, so a pushed-back test moves with the shift. The warm-up/checkpoint and substitute task stay with the real date; the calendar and side box never change. */ function lessonDay(
     days,
     focus,
     shift,
@@ -265,12 +450,7 @@ function classConfig(key) {
       week: focus.week,
       wu: focus.wu,
       cp: focus.cp,
-      wuLink: focus.wuLink,
       sub: focus.sub,
-      honors: focus.honors,
-      honorsLink: focus.honorsLink,
-      announce: focus.announce,
-      announceLink: focus.announceLink,
       testDay: false,
       lessonFrom: lesson,
     });
@@ -282,16 +462,15 @@ function classConfig(key) {
         practice: 'Practice problems',
         practicePrefix: '',
         task: 'Essential Task',
-        honors: 'Honors',
         exit: 'Exit ticket',
         sub: "Today's task",
       },
       CONFIG.LABELS || {},
     );
-  } // Warm-up / checkpoint button: the class's warm-up page opens that exact one with ?wu=<name> (otherwise the day's WU Link)
+  } // Warm-up / checkpoint button: the class's warm-up page opens that exact one with ?wu=<name>
   function warmupUrl(day, title) {
     const u = CONFIG.WARMUP_APP;
-    if (!u) return day.wuLink;
+    if (!u) return '';
     // the date tells the warm-up page which day of that week's warm-up to give
     return title ? u + (u.includes('?') ? '&' : '?') + 'wu=' + encodeURIComponent(title) + '&date=' + day.iso : u;
   }
@@ -413,16 +592,6 @@ function classConfig(key) {
         url: app.url,
         btn: 'Open',
       });
-    if (day.honors && CONFIG.SIDE !== 'honors')
-      t.push({
-        id: 'hon',
-        icon: '⭐',
-        title: L.honors,
-        sub: day.honors,
-        url: day.honorsLink,
-        btn: 'Open',
-        optional: true,
-      });
     if (day.et) t.push({ id: 'et', icon: '🎟️', title: L.exit, sub: day.et, url: exitLink(day), btn: 'Answer' });
     return t;
   } // What a task link opens, shown under the task's name
@@ -438,7 +607,6 @@ function classConfig(key) {
   function taskPageLink(day) {
     if (!CONFIG.TASKS_CSV || !CONFIG.file || !day.task) return day.taskLink;
     const p = new URLSearchParams({ c: CONFIG.file, task: day.task, d: day.iso });
-    if (day.taskLink) p.set('l', day.taskLink);
     return 'task.html?' + p.toString();
   } // Watch button: opens video.html, which plays a YouTube video inside the class site (other video links open as they are)
   // Single videos (watch?v=, youtu.be, embed, shorts) send v=<id>; playlist links send l=<list id>;
@@ -459,13 +627,12 @@ function classConfig(key) {
     return 'video.html?' + new URLSearchParams(p).toString();
   } // Exit ticket button: opens exit.html, which shows the question of the day above the embedded form
   function exitLink(day) {
-    const form = CONFIG.CHECKIN_FORM || day.etLink;
+    const form = CONFIG.CHECKIN_FORM;
     if (!form) return '';
     const page = (typeof location !== 'undefined' && location.pathname.split('/').pop()) || '';
     if (!/^[\w-]+\.html$/.test(page)) return form;
     const p = new URLSearchParams({ c: page, q: day.et.replace(/\s*\|?\s*https?:\/\/\S+\s*$/, '') });
     p.set('d', day.iso);
-    if (!CONFIG.CHECKIN_FORM) p.set('f', form);
     return 'exit.html?' + p.toString();
   }
   const PT_RE = /^(?:PT #\d+(?:\s+Part \d)?|Performance Task \d+)/i;
@@ -495,37 +662,6 @@ function classConfig(key) {
     });
     return groups;
   } /* ---------- Advisory layout: one row per calendar date, weekends included ---------- */ // Dates like "8/18/2026", "8/18", "Tue 8/18" or "2026-08-18"
-  function parseDateCell(s, fallYear) {
-    s = (s || '').trim();
-    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (m) return new Date(+m[1], m[2] - 1, +m[3]);
-    m = s.match(/^(?:[A-Za-z]+,?\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
-    if (!m) return null;
-    const mo = +m[1],
-      dd = +m[2];
-    let yr = m[3] ? +m[3] : mo >= 7 ? fallYear : fallYear + 1;
-    if (yr < 100) yr += 2000;
-    const d = new Date(yr, mo - 1, dd);
-    return isNaN(d) ? null : d;
-  } // Finds the header row (the first row holding every name in `must`) and reads cells by header name
-  function headerMap(rows, must) {
-    const at = rows.findIndex((r) => must.every((h) => r.some((c) => (c || '').trim().toLowerCase() === h)));
-    if (at < 0) return null;
-    const map = {};
-    rows[at].forEach((h, j) => {
-      const k = (h || '').trim().toLowerCase();
-      if (k && !(k in map)) map[k] = j;
-    });
-    return {
-      at,
-      col: (r, ...names) => {
-        for (const n of names) {
-          if (map[n] != null) return (r[map[n]] || '').trim();
-        }
-        return '';
-      },
-    };
-  }
   const linkIn = (s) => {
     const m = (s || '').match(/https?:\/\/\S+/);
     return m ? m[0].replace(/[).,;]+$/, '') : '';
@@ -669,70 +805,25 @@ function classConfig(key) {
     parseDateCell,
   } = ClassLogic(CONFIG);
   const ADVISORY = CONFIG.LAYOUT === 'advisory';
-  /* ---------- Loading: show the saved copy right away, then swap in the live sheet if it changed ---------- */ const CACHE_KEY =
-    'classpage-' + CONFIG.KEY + '-csv';
-  function store(k, v) {
-    try {
-      localStorage.setItem(k, v);
-    } catch (e) {}
-  }
-  function recall(k) {
-    try {
-      return localStorage.getItem(k);
-    } catch (e) {
-      return null;
-    }
-  }
-  async function fetchText(url) {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 8000);
-    try {
-      const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), {
-        cache: 'no-store',
-        signal: ctl.signal,
-      });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return await res.text();
-    } finally {
-      clearTimeout(timer);
-    }
-  } // A real calendar, not an error page or a half-loaded sheet
+  /* ---------- Loading: show the saved copy right away, then swap in the live sheet if it changed ---------- */
+  const CACHE_KEY = 'classpage-' + CONFIG.KEY + '-csv';
+  const { store, recall, fetchText, esc, el, longDate } = Site;
+  // A real calendar, not an error page or a half-loaded sheet
   function looksRight(text) {
-    if (!text || /<html/i.test(text.slice(0, 500))) return false;
+    if (Site.isPage(text)) return false;
     const rows = parseCSV(text);
     return (ADVISORY ? buildAdvisory(rows, CONFIG.FALL_YEAR) : buildModel(rows, CONFIG.FALL_YEAR)).days.length > 20;
   }
   async function loadLive() {
-    const urls = [];
-    if (CONFIG.CSV_URL) urls.push(CONFIG.CSV_URL);
-    if (CONFIG.SHEET_ID)
-      urls.push(
-        'https://docs.google.com/spreadsheets/d/' +
-          CONFIG.SHEET_ID +
-          '/gviz/tq?tqx=out:csv&headers=0&sheet=' +
-          encodeURIComponent(CONFIG.SHEET_TAB),
-      );
-    for (const u of urls) {
-      try {
-        const t = await fetchText(u);
-        if (looksRight(t)) return t;
-      } catch (e) {
-        console.warn('Could not load', u, e);
-      }
+    try {
+      const t = await fetchText(CONFIG.CSV_URL);
+      if (looksRight(t)) return t;
+    } catch (e) {
+      console.warn('Could not load', CONFIG.CSV_URL, e);
     }
     return null;
   }
-  /* ---------- Rendering ---------- */ const esc = (s) =>
-    String(s ?? '').replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
-  const el = (html) => {
-    const t = document.createElement('template');
-    t.innerHTML = html.trim();
-    return t.content.firstElementChild;
-  };
-  const longDate = (d) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  /* ---------- Rendering ---------- */
   function unitCard(unit) {
     if (!unit) return '';
     return `<section class="card" aria-label="This unit"> <p class="unit-name">${esc(shortName(unit.name))}</p> <p class="unit-q">${esc(unit.question)}</p> <div class="wwh"> <div><b>WHAT</b>${esc(unit.what.replace(/^WHAT:\s*/i, ''))}</div> <div><b>WHY</b>${esc(unit.why.replace(/^WHY:\s*/i, ''))}</div> <div><b>HOW</b>${esc(unit.how.replace(/^HOW:\s*/i, ''))}</div> </div></section>`;
@@ -755,7 +846,7 @@ function classConfig(key) {
           ` <li class="task" data-id="${t.id}"> <label class="t-hit"><input type="checkbox" aria-label="Mark ${esc(t.title)} done"> <div class="t-body"><div class="t-title">${t.icon} ${esc(t.title)}${t.optional ? '<span class="opt">OPTIONAL</span>' : ''}</div> ${t.sub ? `<div class="t-sub">${esc(t.sub)}</div>` : ''}</div></label> ${t.url ? `<a class="btn" href="${esc(t.url)}"${/^(exit|video|task)\.html/.test(t.url) ? '' : ' target="_blank" rel="noopener"'}>${t.btn || 'Open'}</a>` : ''} </li>`,
       )
       .join('');
-    return `<section class="card" id="today" aria-label="${esc(heading)}"> <div class="day-head"><h2>${esc(heading)}</h2><span class="progress" id="prog"></span></div> <p class="day-topic">${esc(longDate(day.date))} · ${esc(day.topic)}${day.lessonFrom ? ` <span class="t-sub">(planned for ${esc(day.lessonFrom.label)})</span>` : ''}</p> ${day.announce ? `<div class="banner">📣 ${esc(day.announce.replace(/https?:\/\/\S+/, '').trim())}${day.announceLink || (day.announce.match(/https?:\/\/\S+/) || [''])[0] ? ` <a class="btn" style="margin-left:8px" href="${esc(day.announceLink || day.announce.match(/https?:\/\/\S+/)[0])}" target="_blank" rel="noopener">Open</a>` : ''}</div>` : ''} ${pt ? `<div class="banner">📝 ${esc(pt[0])} ${isToday ? 'is today. Show your work and do your best!' : day.iso < todayIso ? 'was on this day.' : 'is on this day. Show your work and do your best!'}</div>` : ''} ${tasks.length ? `<div class="bar"><span id="barfill"></span></div><ul class="tasks">${items}</ul><p class="yay" id="yay" hidden>🎉 All done. Nice work!</p>` : '<p class="t-sub">No checklist items for this day.</p>'} ${CONFIG.TASKS_CSV && CONFIG.file ? `<p class="all-tasks"><a class="btn light" href="tasks.html?c=${encodeURIComponent(CONFIG.file)}">📋 See all tasks</a></p>` : ''} </section>`;
+    return `<section class="card" id="today" aria-label="${esc(heading)}"> <div class="day-head"><h2>${esc(heading)}</h2><span class="progress" id="prog"></span></div> <p class="day-topic">${esc(longDate(day.date))} · ${esc(day.topic)}${day.lessonFrom ? ` <span class="t-sub">(planned for ${esc(day.lessonFrom.label)})</span>` : ''}</p> ${pt ? `<div class="banner">📝 ${esc(pt[0])} ${isToday ? 'is today. Show your work and do your best!' : day.iso < todayIso ? 'was on this day.' : 'is on this day. Show your work and do your best!'}</div>` : ''} ${tasks.length ? `<div class="bar"><span id="barfill"></span></div><ul class="tasks">${items}</ul><p class="yay" id="yay" hidden>🎉 All done. Nice work!</p>` : '<p class="t-sub">No checklist items for this day.</p>'} ${CONFIG.TASKS_CSV && CONFIG.file ? `<p class="all-tasks"><a class="btn light" href="tasks.html?c=${encodeURIComponent(CONFIG.file)}">📋 See all tasks</a></p>` : ''} </section>`;
   }
   function wireTasks(day) {
     const box = document.getElementById('today');
@@ -875,76 +966,23 @@ function classConfig(key) {
     }
     return html + '</section>';
   }
-  /* Honors box: the Honors column says "1H: Kinesiology" on the day it's assigned and "1H: Kinesiology due" on its due date. Add " | https://link" after the name on the assigned row to give it a button. */ function honorsGroups(
-    days,
-  ) {
-    const groups = [],
-      open = {};
-    for (const d of days) {
-      if (!d.honors) continue;
-      const m = d.honors.match(/https?:\/\/\S+/),
-        url = d.honorsLink || (m ? m[0] : '');
-      const text = d.honors
-        .replace(url, '')
-        .replace(/[\s|]+$/, '')
-        .trim();
-      const due = /\bdue\s*$/i.test(text),
-        name = text.replace(/\s*\bdue\s*$/i, '').trim();
-      const key = name.toLowerCase();
-      if (!due) {
-        open[key] = { name, url, assigned: d, due: null };
-        groups.push(open[key]);
-      } else {
-        const g =
-          open[key] || ((open[key] = { name, url, assigned: null, due: null }), groups.push(open[key]), open[key]);
-        g.due = d;
-        if (url) g.url = url;
-        delete open[key];
-      }
-    }
-    return groups.filter((g) => g.due).sort((x, y) => x.due.date - y.due.date);
-  }
-  /* Honors box from the Tasks tab (when TASKS_CSV is set): every row whose ID is like 1H, 2H… with its Assigned and Due dates.
-     Its Open button goes to that task's page on this site. */ function honorsFromTasks(text) {
-    if (!text || /<html/i.test(text.slice(0, 500))) return null;
-    const rows = parseCSV(text),
-      key = (c) => (c || '').trim().toLowerCase();
-    const at = rows.findIndex((r) => r.some((c) => key(c) === 'id') && r.some((c) => key(c) === 'task'));
-    if (at < 0) return null;
-    const h = {};
-    rows[at].forEach((c, j) => {
-      if (key(c) && !(key(c) in h)) h[key(c)] = j;
-    });
-    const col = (r, ...names) => {
-      for (const n of names) if (n in h) return (r[h[n]] || '').trim();
-      return '';
-    };
-    const when = (d) => ({
-      date: d,
-      iso: isoOf(d),
-      label: d.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + (d.getMonth() + 1) + '/' + d.getDate(),
-    });
-    const gs = [];
-    for (const r of rows.slice(at + 1)) {
-      const id = col(r, 'id'),
-        name = col(r, 'task');
-      if (!name || !/^\d+h$/i.test(id)) continue;
-      const a = parseDateCell(col(r, 'assigned', 'assigned date'), CONFIG.FALL_YEAR),
-        d = parseDateCell(col(r, 'due', 'due date'), CONFIG.FALL_YEAR);
-      if (!a || !d) continue;
-      const url = CONFIG.file ? 'task.html?' + new URLSearchParams({ c: CONFIG.file, task: name, d: isoOf(a) }).toString() : '';
-      gs.push({ name, url, assigned: when(a), due: when(d), self: true });
-    }
-    return gs.length ? gs.sort((x, y) => x.due.date - y.due.date) : null;
-  }
-  function honorsBox(days, todayIso, today, tasksText) {
-    const gs = honorsFromTasks(tasksText) || honorsGroups(days);
-    const term = (d) => d.getFullYear() + (d.getMonth() < 6 ? '-spring' : '-fall'); // a semester class repeats its honors tasks
-    const up = gs.find((g) => g.due.iso >= todayIso && (!g.assigned || g.assigned.iso <= todayIso));
-    const pastAll = gs.filter((g) => g.due.iso < todayIso && term(g.due.date) === term(today)).reverse(),
+  /* Honors box: the honors tasks (IDs like 1H, 2H…) on the Tasks tab, with their Assigned and Due dates.
+     Open goes to that task's page on this site. */
+  function honorsBox(tasks, todayIso, today) {
+    const when = (d) => ({ date: d, iso: isoOf(d), label: Site.shortDate(d) });
+    const gs = tasks
+      .filter((t) => Site.isHonors(t) && t.due)
+      .map((t) => ({
+        name: t.name,
+        url: CONFIG.file ? 'task.html?' + new URLSearchParams({ c: CONFIG.file, task: t.name, d: isoOf(t.assigned) }) : '',
+        assigned: when(t.assigned),
+        due: when(t.due),
+      }))
+      .sort((x, y) => x.due.date - y.due.date);
+    const up = gs.find((g) => g.due.iso >= todayIso && g.assigned.iso <= todayIso);
+    const pastAll = gs.filter((g) => g.due.iso < todayIso && Site.term(g.due.date) === Site.term(today)).reverse(),
       past = pastAll[0];
-    const tgt = (g) => (g.self ? '' : ' target="_blank" rel="noopener"'); // task pages on this site open in the same tab
-    const btn = (g) => (g.url ? `<a class="btn" href="${esc(g.url)}"${tgt(g)}>Open</a>` : '');
+    const btn = (g) => (g.url ? `<a class="btn" href="${esc(g.url)}">Open</a>` : '');
     const away = (g) => {
       const n = Math.round((g.due.date - today) / 864e5);
       return n <= 0 ? 'Due today!' : n === 1 ? 'Due tomorrow' : `Due ${g.due.label} · ${n} days away`;
@@ -956,7 +994,7 @@ function classConfig(key) {
       html += `<div class="pt"><div class="lbl">Past honors task</div><div class="name">${esc(past.name)}</div><div class="when">Was due ${esc(past.due.label)}</div>${btn(past)}`;
       const older = pastAll.slice(1);
       if (older.length)
-        html += `<div class="lbl" style="margin-top:12px">Earlier honors tasks</div><ul class="more">${older.map((g) => `<li>${g.url ? `<a href="${esc(g.url)}"${tgt(g)}>${esc(g.name)}</a>` : esc(g.name)}</li>`).join('')}</ul>`;
+        html += `<div class="lbl" style="margin-top:12px">Earlier honors tasks</div><ul class="more">${older.map((g) => `<li>${g.url ? `<a href="${esc(g.url)}">${esc(g.name)}</a>` : esc(g.name)}</li>`).join('')}</ul>`;
       html += '</div>';
     }
     if (!up && !past) html += '<p class="t-sub">No honors tasks right now.</p>';
@@ -965,7 +1003,7 @@ function classConfig(key) {
   function calendar(model, focus, todayIso) {
     let html = `<section class="card cal-card" aria-label="Calendar"> <div class="cal-head"><h2>🗓️ Calendar</h2><button class="btn light" id="jump" type="button">Jump to today</button></div> <div class="cal" id="cal">`;
     for (const s of model.sections) {
-      html += `<div class="secwrap"><div class="sec">${esc(shortName(s.name))}${s.question ? `<small>${esc(s.question)}</small>` : ''}</div>`;
+      html += `<div class="secwrap">${s.name ? `<div class="sec">${esc(shortName(s.name))}${s.question ? `<small>${esc(s.question)}</small>` : ''}</div>` : ''}`;
       for (const d of s.days) {
         if (d.startsWeek) html += `<div class="wk">${esc(d.week)}</div>`;
         const cls = ['row', d.iso < todayIso ? 'past' : '', d === focus ? 'today' : ''].join(' ');
@@ -990,7 +1028,8 @@ function classConfig(key) {
     const row = cal.querySelector('.row.today');
     if (!row) return;
     const sec = row.closest('.secwrap');
-    const secH = sec ? sec.querySelector('.sec').offsetHeight : 0;
+    const head = sec && sec.querySelector('.sec'),
+      secH = head ? head.offsetHeight : 0;
     cal.scrollTo({ top: row.offsetTop - secH - 6, behavior: smooth ? 'smooth' : 'auto' });
   }
   /* ---------- Page setup (once) ---------- */ const params = new URLSearchParams(location.search);
@@ -1042,9 +1081,10 @@ function classConfig(key) {
     if (l) l.remove();
   };
   /* ---------- Draw the page from a copy of the sheet ---------- */ function render(text, extra) {
-    const tasksText = (extra && extra.tasks) || '';
+    const tasks = Site.readTasks((extra && extra.tasks) || '', CONFIG.FALL_YEAR);
+    const units = Site.readUnits((extra && extra.units) || '', CONFIG.FALL_YEAR);
     const p = new URLSearchParams(location.search); // re-read: a picked ?day= survives a redraw
-    const model = buildModel(parseCSV(text), CONFIG.FALL_YEAR);
+    const model = buildModel(parseCSV(text), CONFIG.FALL_YEAR, { tasks, units });
     const focus = pickDay(model.days, todayIso);
     const shift = p.has('shift') ? parseInt(p.get('shift'), 10) || 0 : model.shift; // ?shift=-1 to preview
     const shown = showDay(model.days, focus, shift);
@@ -1060,11 +1100,11 @@ function classConfig(key) {
       if (view === 'scroll') content.append(el(calendar(model, focus, todayIso)));
       if (view === 'study')
         content.append(
-          el(CONFIG.SIDE === 'honors' ? honorsBox(model.days, todayIso, today, tasksText) : ptBox(groups, todayIso, today)),
+          el(CONFIG.SIDE === 'honors' ? honorsBox(tasks, todayIso, today) : ptBox(groups, todayIso, today)),
         );
     } else {
       const layout = el(
-        `<div class="layout"><div class="main"></div> <aside class="side">${CONFIG.SIDE === 'honors' ? honorsBox(model.days, todayIso, today, tasksText) : ptBox(groups, todayIso, today)}${calendar(model, focus, todayIso)}</aside></div>`,
+        `<div class="layout"><div class="main"></div> <aside class="side">${CONFIG.SIDE === 'honors' ? honorsBox(tasks, todayIso, today) : ptBox(groups, todayIso, today)}${calendar(model, focus, todayIso)}</aside></div>`,
       );
       content.append(layout);
       /* Tap a day on the calendar to see that day's unit card and checklist (?day=2026-09-15 opens one directly). The Study box and calendar stay the same. A picked day shows the lesson written on that row (no Shift). */ const mainEl =
@@ -1336,7 +1376,7 @@ function classConfig(key) {
     wireOutlook(content);
   }
   async function main() {
-    if (!CONFIG.CSV_URL && !CONFIG.SHEET_ID) {
+    if (!CONFIG.CSV_URL) {
       loading();
       content.append(
         el(
@@ -1348,9 +1388,7 @@ function classConfig(key) {
     const draw = ADVISORY ? renderAdvisory : render; // Advisory also reads its Announcements and X-Block tabs
     const EXTRA = ADVISORY
       ? { ann: CONFIG.ANNOUNCEMENTS_CSV, xb: CONFIG.XBLOCK_CSV }
-      : CONFIG.SIDE === 'honors' && CONFIG.TASKS_CSV
-        ? { tasks: CONFIG.TASKS_CSV } // the Honors box reads the Tasks tab
-        : {};
+      : { tasks: CONFIG.TASKS_CSV, units: CONFIG.UNITS_CSV }; // task names and honors, and the units
     const extraKeys = Object.keys(EXTRA).filter((k) => EXTRA[k]);
     const savedExtra = () => {
       const o = {};
@@ -1388,7 +1426,7 @@ function classConfig(key) {
       const ex = savedExtra();
       extraKeys.forEach((k, i) => {
         const t = extras[i];
-        if (t != null && !/<html/i.test(t.slice(0, 500))) {
+        if (t != null && !Site.isPage(t)) {
           ex[k] = t;
           store(CACHE_KEY + '-' + k, t);
         }
