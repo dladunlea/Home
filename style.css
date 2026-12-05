@@ -46,10 +46,12 @@ header.top p{margin:2px 0 0;font-weight:600}
 .task{display:flex;gap:12px;align-items:center;background:#fff;border-radius:10px;padding:10px 12px;border:2px solid transparent}
 .task.done{border-color:var(--ok);background:#f1faf5}
 .task.done .t-title{text-decoration:line-through;color:var(--muted)}
-.t-hit{display:flex;gap:14px;align-items:center;flex:1;min-width:0;cursor:pointer;min-height:48px;-webkit-tap-highlight-color:transparent}
+.t-hit{display:flex;align-items:center;justify-content:center;flex:none;min-width:48px;min-height:48px;margin:-6px 0 -6px -6px;padding:0 6px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .task input{width:34px;height:34px;accent-color:var(--ok);flex:none;cursor:pointer;margin:0}
 .task .btn{padding:12px 18px}
-.t-body{flex:1;min-width:0}
+.t-body{flex:1;min-width:0;min-height:48px;display:flex;flex-direction:column;justify-content:center}
+.t-open{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.task:not(.done) .t-open:hover .t-title,.task:not(.done) .t-open:focus-visible .t-title{text-decoration:underline}
 .t-title{font-weight:800}
 .t-sub{font-size:.92em;color:var(--muted)}
 .opt{font-size:.75em;font-weight:800;color:var(--star);margin-left:6px}
