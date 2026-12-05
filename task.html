@@ -35,6 +35,34 @@
   .steps li{margin:6px 0}
   .share-warn{background:var(--peach);border-radius:10px;padding:10px 12px;font-weight:700;margin:10px 0 0}
   .card > .lbl{font-size:.8em;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:14px 0 0 2px}
+  /* Task card: banner, What you'll do, buttons, rubric and pathways, checklist */
+  .t-banner{background:linear-gradient(135deg,#376f7a,var(--teal),var(--aqua));color:#fff;text-align:center;border-radius:10px;padding:18px 14px;margin-bottom:14px}
+  .t-banner .t-unit{color:#fff;opacity:.92}
+  .t-banner .t-name{color:#fff;font-size:1.7em;margin:4px 0 10px}
+  .t-banner .t-dates{justify-content:center;margin:0}
+  .t-banner .t-dates span{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.6);color:#fff}
+  .t-banner .t-dates .due{background:rgba(255,230,204,.95);border-color:#fff;color:var(--ink)}
+  .t-banner .t-dates .late{background:#ffd9d9;border-color:#fff;color:#8a1f1f}
+  .what{border-left:6px solid var(--teal);border-radius:0 10px 10px 0}
+  .what p{margin:0}
+  .t-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0 0}
+  .t-btns .btn{text-align:center;padding:12px 16px;white-space:normal}
+  .fold{border-radius:10px;padding:12px 14px;margin:12px 0 0;background:#fff;border:1px solid #d5e4e5}
+  .fold:nth-of-type(even){background:#e8f3f3;border-color:#e8f3f3}
+  .fold summary{color:var(--teal-d);font-weight:800;font-size:1.1em;cursor:pointer}
+  .fold[open] summary{margin-bottom:8px}
+  .fold ul{margin:6px 0;padding-left:22px}
+  .fold p{margin:6px 0}
+  .fold .tag{display:inline-block;font-size:.75em;background:#fff0d9;color:#85551c;border-radius:99px;padding:1px 10px;margin-left:6px;vertical-align:2px}
+  .rubric{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden}
+  .rubric th,.rubric td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid #d5e4e5}
+  .rubric tr:last-child th,.rubric tr:last-child td{border-bottom:0}
+  .rubric th{color:var(--teal-d);width:3.5em;font-size:1.15em}
+  .check{background:linear-gradient(135deg,#376f7a,var(--teal));color:#fff;border-radius:10px;padding:14px 16px;margin:14px 0 0}
+  .check h3{margin:0 0 6px;font-size:1.1em}
+  .check label{display:flex;gap:12px;align-items:flex-start;padding:6px 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .check input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--aqua);cursor:pointer}
+  .check label.done span{text-decoration:line-through;opacity:.75}
 </style>
 </head>
 <body>
@@ -128,7 +156,10 @@ function readTasks(text){
     const due=logic.parseDateCell(col(r,'due','due date'),cfg.FALL_YEAR);
     if(!assigned) continue;   // the due date is optional
     out.push({ id:(col(r,'id')||idOf(name)).toLowerCase(), name, unit:col(r,'unit'), assigned, due,
-      desc:col(r,'description'), form:col(r,'form link','form') });
+      desc:col(r,'description'), form:col(r,'form link','form'),
+      time:col(r,'time','about how long'), instructions:col(r,'instructions','detailed instructions'),
+      samples:col(r,'samples','student samples'), checklist:col(r,'checklist'),
+      rubric:col(r,'rubric'), pathways:col(r,'pathways') });
   }
   return out.sort((a,b)=>a.assigned-b.assigned);
 }
@@ -188,14 +219,88 @@ function tasksBox(tasks, cur){
   return html+'</section>';
 }
 
+const linesOf=s=>String(s||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+
+// Instructions and Samples cells: a bare link, or one "Name | link" per line. Each becomes a button.
+function linkButtons(cell, icon, label){
+  const out=[];
+  for(const line of linesOf(cell)){
+    const m=line.match(/^(.*?)\s*\|\s*(https?:\/\/\S+)\s*$/);
+    const url=m?m[2]:(/^https?:\/\/\S+$/.test(line)?line:'');
+    if(!url) continue;
+    out.push(`<a class="btn light" href="${esc(url)}" target="_blank" rel="noopener">${icon} ${esc((m&&m[1])||label)}</a>`);
+  }
+  return out;
+}
+
+// Inside a hide/show box: "- text" lines are bullets, other lines are paragraphs
+function foldBody(lines){
+  let html='', list=[];
+  const flush=()=>{ if(list.length){ html+=`<ul>${list.map(x=>`<li>${lineHtml(x)}</li>`).join('')}</ul>`; list=[]; } };
+  for(const l of lines){
+    const b=l.match(/^[-•*]\s+(.*)$/);
+    if(b) list.push(b[1]); else { flush(); html+=`<p>${lineHtml(l)}</p>`; }
+  }
+  flush();
+  return html;
+}
+
+// Rubric cell: one line per score, like "4 | Model moves like the real joint…" (a colon works too)
+function rubricBox(cell){
+  const lines=linesOf(cell); if(!lines.length) return '';
+  const rows=[], extra=[];
+  for(const l of lines){
+    const m=l.match(/^(\d+(?:\.\d+)?)\s*[|:]\s*(.+)$/);
+    if(m) rows.push(`<tr><th>${esc(m[1])}</th><td>${lineHtml(m[2])}</td></tr>`); else extra.push(l);
+  }
+  return `<details class="fold"><summary>📋 Rubric: how this is scored</summary>
+    ${rows.length?`<table class="rubric">${rows.join('')}</table>`:''}${foldBody(extra)}</details>`;
+}
+
+// Pathways cell: "## Title | tag" starts each pathway, then its description and "- idea" lines
+function pathwayBoxes(cell){
+  const boxes=[]; let cur=null;
+  for(const l of linesOf(cell)){
+    const h=l.match(/^#{1,3}\s*(.+)$/);
+    if(h){ const [title,tag]=h[1].split(/\s*\|\s*/); cur={title,tag,lines:[]}; boxes.push(cur); }
+    else if(cur) cur.lines.push(l);
+  }
+  return boxes.map(b=>`<details class="fold"><summary>${esc(b.title)}${b.tag?`<span class="tag">${esc(b.tag)}</span>`:''}</summary>${foldBody(b.lines)}</details>`).join('');
+}
+
+// Checklist cell: one item per line. Ticks are saved on the student's iPad for this task.
+const checkKey=t=>'taskcheck-'+(cfg?cfg.KEY:'')+'-'+term(t.assigned)+'-'+t.id;
+function checklistBox(t){
+  const items=linesOf(t.checklist).map(l=>l.replace(/^(\[\s?\]|[-•*]|☐)\s*/,'')).filter(Boolean);
+  if(!items.length) return '';
+  let saved=[]; try{ saved=JSON.parse(recall(checkKey(t))||'[]'); }catch(e){}
+  return `<div class="check" data-key="${esc(checkKey(t))}"><h3>📸 Before you turn it in</h3>
+    ${items.map((x,i)=>{ const on=saved.includes(i); return `<label class="${on?'done':''}"><input type="checkbox" data-i="${i}"${on?' checked':''}><span>${lineHtml(x)}</span></label>`; }).join('')}</div>`;
+}
+document.addEventListener('change',e=>{
+  const box=e.target.closest && e.target.closest('.check'); if(!box) return;
+  e.target.parentElement.classList.toggle('done',e.target.checked);
+  store(box.dataset.key, JSON.stringify([...box.querySelectorAll('input:checked')].map(c=>+c.dataset.i)));
+});
+
 function taskCard(t){
-  const lines=t.desc.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const lines=linesOf(t.desc);
   const dueCls=t.due && t.due<asOf ? 'due late' : 'due';
+  const btns=[...linkButtons(t.instructions,'📄','Detailed instructions'), ...linkButtons(t.samples,'🖼️','Student samples')];
+  const what=!lines.length ? '<p class="t-sub">Mrs. Dunlea will explain this one in class.</p>'
+    : lines.length===1 ? `<p>${lineHtml(lines[0])}</p>`
+    : `<ul>${lines.map(l=>`<li>${lineHtml(l)}</li>`).join('')}</ul>`;
   return `<section class="card" aria-label="Task">
-    ${t.unit?`<p class="t-unit">${esc(t.unit)}</p>`:''}
-    <p class="t-name">${esc(t.name)}</p>
-    <div class="t-dates"><span>Assigned ${esc(shortDate(t.assigned))}</span>${t.due?`<span class="${dueCls}">${esc(dueText(t))}</span>`:''}</div>
-    <div class="what"><h3>What to do</h3>${lines.length?`<ul>${lines.map(l=>`<li>${lineHtml(l)}</li>`).join('')}</ul>`:'<p class="t-sub" style="margin:0">Mrs. Dunlea will explain this one in class.</p>'}</div>
+    <div class="t-banner">
+      ${t.unit?`<p class="t-unit">${esc(t.unit)}</p>`:''}
+      <p class="t-name">${esc(t.name)}</p>
+      <div class="t-dates"><span>📅 Assigned ${esc(shortDate(t.assigned))}</span>${t.due?`<span class="${dueCls}">⏰ ${esc(dueText(t))}</span>`:''}${t.time?`<span>⏱ About ${esc(t.time.replace(/^about\s+/i,''))}</span>`:''}</div>
+    </div>
+    <div class="what"><h3>🎯 What you'll do</h3>${what}</div>
+    ${btns.length?`<div class="t-btns">${btns.join('')}</div>`:''}
+    ${rubricBox(t.rubric)}
+    ${pathwayBoxes(t.pathways)}
+    ${checklistBox(t)}
   </section>`;
 }
 
