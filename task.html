@@ -76,28 +76,14 @@
 <script src="classes.js"></script>
 <script src="engine.js"></script>
 <script>
-/* Essential task page: the task's description and a Turn it in button that opens its Google Form, with an
-   Essential Tasks box beside it (today's task as a button, then past tasks from the same unit as links).
-   Opened from a class page's Essential Task button: task.html?c=physics.html&task=<task name>&d=<day>
+/* Essential task page: the task's description and a Turn it in button, with an Essential Tasks box beside it
+   (today's task as a button, then past tasks from the same unit as links).
+   Opened from a class page's Essential Task button: task.html?c=physics.html&task=<task name or ID>&d=<day>
      c    = the class page (its TASKS_CSV setting in classes.js is the published Tasks tab)
-     task = the task name as it's written on the Calendar (or just its ID, like 4a or PT4)
-     d    = the calendar day the button was on. The page shows everything as of that day.
-     l    = the task's old link, used only if the task isn't on the Tasks tab yet. */
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const el=html=>{ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; };
-const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
-// "4a: Balance a Dino" -> 4a, "Performance Task 3: Collisions" -> PT3
-function idOf(name){
-  const pt=String(name||'').match(/^performance task\s*(\d+)/i);
-  if(pt) return 'pt'+pt[1];
-  const m=String(name||'').match(/^\s*([0-9]+[a-z]?h?)\s*:/i);
-  return m?m[1].toLowerCase():'';
-}
+     task = the task's name or its ID (4a, PT4, 5H)
+     d    = the calendar day the button was on. The page shows everything as of that day (and that semester's version). */
+const { esc, el, norm, shortDate, longDate, term, isHonors, isPT, recall, store } = Site;
 const DAY=864e5;
-const longDate=d=>d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
-const shortDate=d=>d.toLocaleDateString('en-US',{weekday:'short'})+' '+(d.getMonth()+1)+'/'+d.getDate();
-const term=d=>d.getFullYear()+(d.getMonth()<6?'-spring':'-fall');   // a semester class repeats its tasks
-const isHonors=t=>/^\d+h$/i.test(t.id);   // honors tasks (1H, 2H…) have their own box on the class page
 
 // One description line: "Name | https://…" becomes a link; [text](https://…) and bare links work inside a sentence
 function lineHtml(line){
@@ -115,21 +101,9 @@ function lineHtml(line){
   return out+esc(line.slice(last));
 }
 
-async function fetchText(url){
-  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),8000);
-  try{
-    const res=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store',signal:ctl.signal});
-    if(!res.ok) throw new Error('HTTP '+res.status);
-    return await res.text();
-  }finally{ clearTimeout(timer); }
-}
-const recall=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
-const store=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
-
 const p=new URLSearchParams(location.search);
 const page=/^[\w-]+\.html$/.test(p.get('c')||'') ? p.get('c') : '';
 const want=(p.get('task')||'').trim();
-const oldLink=/^https?:\/\//.test(p.get('l')||'') ? p.get('l') : '';
 const dParam=/^\d{4}-\d{2}-\d{2}$/.test(p.get('d')||'') ? p.get('d') : '';
 const realToday=new Date(); realToday.setHours(0,0,0,0);
 let asOf=dParam ? new Date(dParam+'T00:00') : new Date(realToday);
@@ -137,42 +111,14 @@ if(isNaN(asOf)) asOf=new Date(realToday);
 asOf.setHours(0,0,0,0);
 const isNow=asOf.getTime()===realToday.getTime();
 const cfg=page ? classConfig(page) : null;
-const logic=cfg ? ClassLogic(cfg) : null;
 
 if(page) document.getElementById('back').href=page+(dParam && !isNow ? '?day='+dParam : '');
 if(cfg){ document.getElementById('title').textContent='📌 '+cfg.TITLE+' · Essential Task'; document.title='Essential Task · '+cfg.TITLE; }
 
-// Tasks tab -> [{id, name, unit, assigned, due, desc, form}]
-function readTasks(text){
-  const rows=logic.parseCSV(text);
-  const at=rows.findIndex(r=>r.some(c=>norm(c)==='id') && r.some(c=>norm(c)==='task'));
-  if(at<0) return [];
-  const h={}; rows[at].forEach((c,j)=>{ const k=norm(c); if(k && !(k in h)) h[k]=j; });
-  const col=(r,...names)=>{ for(const n of names) if(n in h) return (r[h[n]]||'').trim(); return ''; };
-  const out=[];
-  for(const r of rows.slice(at+1)){
-    const name=col(r,'task'); if(!name) continue;
-    const assigned=logic.parseDateCell(col(r,'assigned','assigned date'),cfg.FALL_YEAR);
-    const due=logic.parseDateCell(col(r,'due','due date'),cfg.FALL_YEAR);
-    if(!assigned) continue;   // the due date is optional
-    out.push({ id:(col(r,'id')||idOf(name)).toLowerCase(), name, unit:col(r,'unit'), assigned, due,
-      desc:col(r,'description'), form:col(r,'form link','form'),
-      time:col(r,'time','about how long'), instructions:col(r,'instructions','detailed instructions'),
-      samples:col(r,'samples','student samples'), checklist:col(r,'checklist'),
-      rubric:col(r,'rubric'), pathways:col(r,'pathways') });
-  }
-  return out.sort((a,b)=>a.assigned-b.assigned);
-}
+const readTasks=text=>Site.readTasks(text,cfg.FALL_YEAR);
 
-// The row for this task: the one assigned most recently on or before the day, otherwise the next one
-function findTask(tasks){
-  const n=norm(want), id=idOf(want)||n;
-  let hits=tasks.filter(t=>norm(t.name)===n);
-  if(!hits.length) hits=tasks.filter(t=>t.id===id);
-  if(!hits.length) return null;
-  const before=hits.filter(t=>t.assigned<=asOf).sort((a,b)=>b.assigned-a.assigned);
-  return before[0] || hits.sort((a,b)=>a.assigned-b.assigned)[0];
-}
+// This semester's version of the task (as of the day the button was on)
+const findTask=tasks=>Site.taskFor(tasks,want,asOf);
 
 function linkFor(t){
   const q=new URLSearchParams({c:page, task:t.name});
@@ -187,7 +133,7 @@ function dueText(t){
 
 // The Essential Tasks box: today's task as a button, then past tasks from this unit as links, newest first
 function tasksBox(tasks, cur){
-  const sameTerm=tasks.filter(t=>term(t.assigned)===term(asOf) && !isHonors(t));
+  const sameTerm=tasks.filter(t=>t.term===term(asOf) && !isHonors(t));
   // Today's task = the newest one assigned on or before the day (it stays the button until the next one starts)
   const sofar=sameTerm.filter(t=>t.assigned<=asOf);
   const newest=sofar.length ? sofar[sofar.length-1].assigned.getTime() : null;
@@ -198,7 +144,6 @@ function tasksBox(tasks, cur){
   const isCur=t=>cur && t===cur;
   // Upcoming Performance Task: the soonest one not yet due (if it has a due date),
   // otherwise this unit's Performance Task, otherwise the next one to be assigned
-  const isPT=t=>/^pt\d/i.test(t.id) || /^performance task/i.test(t.name);
   const pts=sameTerm.filter(isPT);
   const pt=pts.filter(t=>t.due && t.due>=asOf).sort((a,b)=>a.due-b.due)[0]
         || pts.filter(t=>!t.due && unit && norm(t.unit)===unit)[0]
@@ -349,8 +294,7 @@ function render(text){
     app.append(el(`<div class="viewing"><span>📅 Showing this as of ${esc(longDate(asOf))}</span><a class="btn light" href="${esc(u.pathname.split('/').pop()+u.search)}">See it as of today</a></div>`));
   }
   if(!t){
-    app.append(el(`<div class="err"><b>${want?esc(want)+' isn\'t on the task list yet.':'No task was picked.'}</b>
-      ${oldLink?` <a class="btn" style="margin-left:6px" href="${esc(oldLink)}" target="_blank" rel="noopener">Open the assignment</a>`:' Ask Mrs. Dunlea.'}</div>`));
+    app.append(el(`<div class="err"><b>${want?esc(want)+' isn\'t on the task list yet.':'No task was picked.'}</b> Ask Mrs. Dunlea.</div>`));
     if(tasks.length){ const lay=el('<div class="layout"><div class="main"></div><aside class="side"></aside></div>'); lay.querySelector('.side').append(el(tasksBox(tasks,null))); app.append(lay); }
     return;
   }
@@ -364,26 +308,15 @@ function render(text){
 
 async function main(){
   const app=document.getElementById('app');
+  const stopLoading=()=>{ const l=document.getElementById('loading'); if(l) l.remove(); };
   if(!cfg || !cfg.TASKS_CSV){
-    const l=document.getElementById('loading'); if(l) l.remove();
-    app.append(el(`<div class="err"><b>This class doesn't have task pages turned on.</b>${oldLink?` <a class="btn" style="margin-left:6px" href="${esc(oldLink)}" target="_blank" rel="noopener">Open the assignment</a>`:''}</div>`));
+    stopLoading();
+    app.append(el(`<div class="err"><b>This class doesn't have task pages turned on.</b></div>`));
     return;
   }
   // Show the saved copy right away, then swap in the live tab if it changed
-  const KEY='taskpage-'+cfg.KEY+'-csv';
-  const saved=recall(KEY);
-  if(saved) render(saved);
-  try{
-    const live=await fetchText(cfg.TASKS_CSV);
-    if(live && !/<html/i.test(live.slice(0,500)) && readTasks(live).length){ store(KEY,live); render(live); }
-    else if(!saved) throw new Error('empty');
-  }catch(e){
-    console.warn('Could not load the Tasks tab',e);
-    if(!saved){
-      const l=document.getElementById('loading'); if(l) l.remove();
-      app.append(el(`<div class="err"><b>The task list didn't load.</b> Check your Wi-Fi and refresh.${oldLink?` <a class="btn" style="margin-left:6px" href="${esc(oldLink)}" target="_blank" rel="noopener">Open the assignment</a>`:''}</div>`));
-    }
-  }
+  const ok=await Site.savedThenLive('taskpage-'+cfg.KEY+'-csv', cfg.TASKS_CSV, t=>readTasks(t).length>0, render);
+  if(!ok){ stopLoading(); app.append(el(`<div class="err"><b>The task list didn't load.</b> Check your Wi-Fi and refresh.</div>`)); }
 }
 main();
 </script>
