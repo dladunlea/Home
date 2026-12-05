@@ -1,14 +1,14 @@
 /* ===== EVERY CLASS'S SETTINGS, IN ONE PLACE =====
-   This is the file you edit. The class pages, the teacher dashboard, the exit ticket page
+   This is the file you edit. The Home page, the class pages, the task pages, the exit ticket page
    and the video page all read it, so a change here shows up everywhere.
-   The order here is the order of the buttons in the top menu.
+   The order here is the order of the buttons on the Home page and in the top menu.
 
    Settings each class can have:
      key / file / icon / name   - the class's ID, its page, and its menu button
      TITLE, SUBTITLE            - the big title and the line under it
      CSV_URL                    - the "Publish to web" CSV link for the sheet's Student View tab (blank = "coming soon")
-     WARMUP_APP                 - one warm-up page for every day (blank = each day's WU Link from the sheet)
-     CHECKIN_FORM               - one exit ticket form for every day (blank = each day's ET Link from the sheet)
+     WARMUP_APP                 - the class's warm-up page (each day's Warm Up opens it with that warm-up picked)
+     CHECKIN_FORM               - the class's exit ticket form (the same form every day)
      APPS                       - a study app for each unit's performance task, matched against the unit name
      LABELS                     - checklist wording, e.g. { task: "Today's task", practicePrefix: 'Textbook: ' }
      SIDE: 'honors'             - side box shows honors tasks instead of the Study box
@@ -16,6 +16,9 @@
      FALL_YEAR                  - the year the school year starts (dates from July on are this year)
      TASKS_CSV                  - the "Publish to web" CSV link for the sheet's Tasks tab. When it's set, each Essential Task
                                   button opens task.html: the task's description, its upload form and an Essential Tasks box.
+                                  The Calendar's Essential Task cells can then hold just the task's ID (4b, PT4).
+     UNITS_CSV                  - the "Publish to web" CSV link for the sheet's Units tab (one row per unit: name, question,
+                                  What / Why / How, Fall Start, Spring Start). When it's set, it replaces unit header rows.
      SUBMIT_FORM                - one Google Form for turning in every task (email, which task, share link).
                                   When it's set, every task page's Turn it in button opens this form instead of the
                                   Form Link on the Tasks tab. Blank = each task's own Form Link.
@@ -23,7 +26,7 @@
                                   the task already picked. The setup script prints it. Blank = students pick it themselves.
      Task list: with TASKS_CSV set, tasks.html?c=<page> lists every task, and the class page gets a See all tasks button.
      HIDDEN: true               - hides the class's button on the Home page and in the top menu.
-                                  The page still works at its address, and the teacher dashboard still shows it.
+                                  The page still works at its address.
                                   Delete the line (or set it to false) to bring the button back.
 */
 window.CLASSES = [
@@ -59,10 +62,11 @@ window.CLASSES = [
     WARMUP_APP: 'https://dladunlea.github.io/Physics_Warmup/',
     CHECKIN_FORM: 'https://docs.google.com/forms/d/e/1FAIpQLSduj7sW8lRFVLmec-krwWM9lquGiy2xbBv24jTihz0s9otoIQ/viewform',
     TASKS_CSV: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQQLUiiW6Cxw6Xs0aGfVo6CDQ8c7iJ_mTaGrmLVzJobrkJRE6l_L0NnAMH_CxGLjAEo5Bn6puXLlqEi/pub?gid=444000222&single=true&output=csv',
+    UNITS_CSV: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQQLUiiW6Cxw6Xs0aGfVo6CDQ8c7iJ_mTaGrmLVzJobrkJRE6l_L0NnAMH_CxGLjAEo5Bn6puXLlqEi/pub?gid=777000111&single=true&output=csv',
     SUBMIT_FORM: 'https://docs.google.com/forms/d/e/1FAIpQLSe8beV0cnXeLp4Ow9g7n1wZAkp72I7zlqQVSumyUXmITKjh9Q/viewform',         // paste the Turn In form's link here (the one ending in /viewform)
     SUBMIT_TASK_ENTRY: 'entry.1871570021',   // paste the entry ID the setup script prints, like 'entry.123456789'
     APPS: [],   // e.g. { match: /Topic 2\b/, name: 'Kinematics Review', url: 'https://...' }
-    LABELS: { task: 'Essential Task', honors: 'Honors', practicePrefix: 'Textbook: ' },
+    LABELS: { task: 'Essential Task', practicePrefix: 'Textbook: ' },
     SIDE: 'honors',
     CARRY_TASK: true,
   },
