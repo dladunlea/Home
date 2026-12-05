@@ -145,6 +145,15 @@ const Site = (() => {
     const m = s.match(/^([0-9]+[a-z]?)\s*(?::|$)/i);
     return m ? m[1].toLowerCase() : '';
   }
+  /* "Name | https://link" (or a link anywhere in the text) -> { name, url }. The name is the text with the link
+     and any | : · – — - around it removed; url is '' when there's no link. Used everywhere a sheet cell can hold a link. */
+  function splitLink(text) {
+    text = String(text || '').trim();
+    const m = text.match(/https?:\/\/\S+/);
+    const url = m ? m[0].replace(/[).,;]+$/, '') : '';
+    const name = (m ? text.replace(m[0], '') : text).replace(/^[\s|:·–—-]+|[\s|:·–—-]+$/g, '');
+    return { name, url };
+  }
   const isHonors = (t) => /^\d+h$/i.test(t.id);
   const isPT = (t) => /^pt\d/i.test(t.id) || /^performance task/i.test(t.name);
   /* Tasks tab -> one entry per task per semester:
@@ -233,6 +242,7 @@ const Site = (() => {
     longDate,
     term,
     idOf,
+    splitLink,
     isHonors,
     isPT,
     readTasks,
@@ -328,13 +338,16 @@ const Site = (() => {
           taskLink: '',
           section: units ? null : sec,
         }; // "Name | https://link" in the Essential Task cell becomes the name plus a button
-        const lm = day.task.match(/\s*\|?\s*(https?:\/\/\S+)\s*$/);
-        if (lm) {
-          day.taskLink = lm[1];
-          day.task = day.task.slice(0, lm.index).trim();
+        const tl = Site.splitLink(day.task);
+        if (tl.url) {
+          day.task = tl.name;
+          day.taskLink = tl.url;
         }
         const t = day.task && tasks.length ? Site.taskFor(tasks, day.task, date) : null; // 4b -> "4b: Center of Mass Blobs"
-        if (t) day.task = t.name;
+        if (t) {
+          day.task = t.name;
+          day.taskRef = t; // the task's row on the Tasks tab
+        }
         day.testDay = C.wu != null && /\((?:test|exam|assessment) day\)/i.test(r[C.wu] || '');
         day.noSchool =
           /no school/i.test(topic) ||
@@ -404,12 +417,13 @@ const Site = (() => {
       days.forEach((d) => {
         if (d.noSchool) return;
         if (d.task) {
-          last = PT_RE.test(d.task) ? null : d;
+          last = isPTTask(d) ? null : d;
           return;
         }
         if (last && !d.testDay) {
           d.task = last.task;
           d.taskLink = last.taskLink;
+          d.taskRef = last.taskRef;
           d.taskCarried = true;
         }
       });
@@ -490,7 +504,7 @@ const Site = (() => {
     else if (day.wu)
       t.push({ id: 'wu', icon: '🔥', title: L.warmup, sub: day.wu, url: warmupUrl(day, day.wu), btn: 'Start' });
     if (day.task) {
-      const isPT = PT_RE.test(day.task);
+      const isPT = isPTTask(day);
       t.push({
         id: 'task',
         icon: isPT ? '📝' : '📌',
@@ -506,9 +520,7 @@ const Site = (() => {
       [main, ext = ''] = day.practice.split(/\s*·\s*⭐\s*Extension\s*[—–-]\s*/);
     } // Sub day: the Substitute Task replaces the practice problems (and extension)
     if (day.sub) {
-      const m = day.sub.match(/https?:\/\/\S+/);
-      const url = m ? m[0].replace(/[).,;]+$/, '') : '';
-      const label = day.sub.replace(m ? m[0] : '', '').replace(/^[\s|:·–—-]+|[\s|:·–—-]+$/g, '');
+      const { name: label, url } = Site.splitLink(day.sub);
       t.push({
         id: 'sub',
         icon: '📋',
@@ -526,9 +538,7 @@ const Site = (() => {
         .map((x) => x.trim())
         .filter(Boolean)
         .forEach((line, i) => {
-          const m = line.match(/https?:\/\/\S+/);
-          const url = m ? m[0].replace(/[).,;]+$/, '') : '';
-          const name = line.replace(m ? m[0] : '', '').replace(/^[\s|:·–—-]+|[\s|:·–—-]+$/g, '');
+          const { name, url } = Site.splitLink(line);
           t.push({
             id: 'tk' + i,
             icon: '📄',
@@ -541,10 +551,9 @@ const Site = (() => {
     } // "Name | https://link" in the Practice cell gives Practice problems an Open button
     let prUrl = '';
     [main, ext].forEach((s, i) => {
-      const m = (s || '').match(/https?:\/\/\S+/);
-      if (!m) return;
-      if (!prUrl) prUrl = m[0].replace(/[).,;]+$/, '');
-      const cut = s.replace(m[0], '').replace(/^[\s|:·–—-]+|[\s|:·–—-]+$/g, '');
+      const { name: cut, url } = Site.splitLink(s);
+      if (!url) return;
+      if (!prUrl) prUrl = url;
       if (i === 0) main = cut || 'Open the practice problems.';
       else ext = cut;
     });
@@ -564,9 +573,9 @@ const Site = (() => {
         .map((x) => x.trim())
         .filter(Boolean)
         .forEach((seg, i) => {
-          const m = seg.match(/https?:\/\/\S+/);
-          const url = m ? m[0].replace(/[).,;]+$/, '') : '';
-          const label = seg.replace(m ? m[0] : '', '').replace(/^[\s|:–—-]+|[\s|:–—-]+$/g, '') || 'Web app';
+          const sl = Site.splitLink(seg),
+            url = sl.url,
+            label = sl.name || 'Web app';
           const vid = /^▶?\s*Video:\s*/i.test(label); // "▶ Video: name | link" from the Video column
           const name = vid ? label.replace(/^▶?\s*Video:\s*/i, '') : label;
           if (url) {
@@ -631,19 +640,25 @@ const Site = (() => {
     if (!form) return '';
     const page = (typeof location !== 'undefined' && location.pathname.split('/').pop()) || '';
     if (!/^[\w-]+\.html$/.test(page)) return form;
-    const p = new URLSearchParams({ c: page, q: day.et.replace(/\s*\|?\s*https?:\/\/\S+\s*$/, '') });
+    const et = Site.splitLink(day.et);
+    const p = new URLSearchParams({ c: page, q: et.url ? et.name : day.et });
     p.set('d', day.iso);
     return 'exit.html?' + p.toString();
   }
   const PT_RE = /^(?:PT #\d+(?:\s+Part \d)?|Performance Task \d+)/i;
+  /* Is the day's Essential Task a performance task? With a Tasks tab, the task's ID decides (PT4), so renaming a PT
+     can't break it; without one (Math), its name has to start with "Performance Task 4" or "PT #4". */
+  const isPTTask = (d) => (d.taskRef ? Site.isPT(d.taskRef) : PT_RE.test(d.task || ''));
+  const ptLabel = (d) =>
+    d.taskRef ? 'Performance Task ' + d.taskRef.id.replace(/^pt/i, '') : ((d.task || '').match(PT_RE) || [''])[0];
   function ptGroups(days) {
     const groups = [],
       byKey = {};
     let lastUnit = null;
     for (const d of days) {
       if (d.unit && !/final/i.test(d.unit.name)) lastUnit = d.unit; // a PT given during finals review belongs to the unit before it
-      const fromTask = !PT_RE.test(d.topic) && PT_RE.test(d.task || '');
-      const m = (fromTask ? d.task : d.topic).match(PT_RE);
+      const fromTask = !PT_RE.test(d.topic) && isPTTask(d);
+      const m = fromTask ? [ptLabel(d)] : d.topic.match(PT_RE);
       if (!m) continue;
       const unit = lastUnit || d.unit;
       const term = d.date.getFullYear() + (d.date.getMonth() < 6 ? '-spring' : '-fall'); // a semester class repeats its units
@@ -662,10 +677,7 @@ const Site = (() => {
     });
     return groups;
   } /* ---------- Advisory layout: one row per calendar date, weekends included ---------- */ // Dates like "8/18/2026", "8/18", "Tue 8/18" or "2026-08-18"
-  const linkIn = (s) => {
-    const m = (s || '').match(/https?:\/\/\S+/);
-    return m ? m[0].replace(/[).,;]+$/, '') : '';
-  };
+  const linkIn = (s) => Site.splitLink(s).url;
   function buildAdvisory(rows, fallYear) {
     const H = headerMap(rows, ['date', 'day type']);
     if (!H) return { days: [] };
@@ -775,6 +787,8 @@ const Site = (() => {
     videoLink,
     exitLink,
     PT_RE,
+    isPTTask,
+    ptLabel,
     ptGroups,
     parseDateCell,
     buildAdvisory,
@@ -796,6 +810,8 @@ const Site = (() => {
     showDay,
     tasksFor,
     PT_RE,
+    isPTTask,
+    ptLabel,
     ptGroups,
     videoLink,
     buildAdvisory,
@@ -848,7 +864,7 @@ const Site = (() => {
         ? (day.iso < todayIso ? 'Tasks from ' : 'Tasks for ') + wk + ' ' + md
         : 'Next Class: ' + wk;
     const tasks = tasksFor(day);
-    const pt = day.topic.match(PT_RE) || (day.task || '').match(PT_RE);
+    const pt = day.topic.match(PT_RE) || (isPTTask(day) && !day.taskCarried ? [ptLabel(day)] : null);
     const items = tasks.map(checklistRow).join('');
     return `<section class="card" id="today" aria-label="${esc(heading)}"> <div class="day-head"><h2>${esc(heading)}</h2><span class="progress" id="prog"></span></div> <p class="day-topic">${esc(longDate(day.date))} · ${esc(day.topic)}${day.lessonFrom ? ` <span class="t-sub">(planned for ${esc(day.lessonFrom.label)})</span>` : ''}</p> ${pt ? `<div class="banner">📝 ${esc(pt[0])} ${isToday ? 'is today. Show your work and do your best!' : day.iso < todayIso ? 'was on this day.' : 'is on this day. Show your work and do your best!'}</div>` : ''} ${tasks.length ? `<div class="bar"><span id="barfill"></span></div><ul class="tasks">${items}</ul><p class="yay" id="yay" hidden>🎉 All done. Nice work!</p>` : '<p class="t-sub">No checklist items for this day.</p>'} ${CONFIG.TASKS_CSV && CONFIG.file ? `<p class="all-tasks"><a class="btn light" href="tasks.html?c=${encodeURIComponent(CONFIG.file)}">📋 See all tasks</a></p>` : ''} </section>`;
   }
@@ -1019,7 +1035,7 @@ const Site = (() => {
         const topic = isPT ? `<span class="chip pt">${esc(d.topic)}</span>` : esc(d.topic);
         const cp =
           (d.cp ? ` <span class="chip cp">📝 ${esc(d.cp)}</span>` : '') +
-          (!isPT && PT_RE.test(d.task || '') ? ` <span class="chip pt">${esc(d.task)}</span>` : '');
+          (!isPT && isPTTask(d) ? ` <span class="chip pt">${esc(d.task)}</span>` : '');
         html += `<div class="${cls}" data-iso="${d.iso}" tabindex="0" role="button" aria-label="Show ${esc(d.label)}"><span class="d">${esc(d.label)}</span><span>${topic}${cp}</span></div>`;
       }
       html += '</div>';

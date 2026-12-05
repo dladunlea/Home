@@ -136,3 +136,9 @@ body.embed .layout{display:block;margin:0}
 .mlegend .sch{background:#fff}.mlegend .off{background:var(--peach)}.mlegend .test{background:#dcebfb}.mlegend .dl{background:#fff;box-shadow:inset 0 -3px 0 #d66}
 .adv-main > #today{flex:none}
 .adv-main > .adv-anns{flex:1}
+
+/* Small pages (task page, task list, exit ticket, video): the top bar with Back and the page title */
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0 0}
+.topbar .title{font-weight:800;color:var(--teal-d);font-size:1.1em}
+.topbar .btn{padding:10px 18px}
+.help{text-align:center;color:var(--muted);font-size:.9em;margin:12px 0 0}

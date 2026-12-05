@@ -9,9 +9,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <style>
-  .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0 0}
-  .topbar .title{font-weight:800;color:var(--teal-d);font-size:1.1em}
-  .topbar .btn{padding:10px 18px}
   .t-unit{font-size:.85em;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0}
   .t-name{font-size:1.5em;font-weight:800;line-height:1.25;margin:4px 0 8px;color:var(--ink)}
   .t-dates{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
@@ -23,7 +20,6 @@
   .what ul{margin:0;padding-left:20px}
   .what li{margin:6px 0}
   .what a.lnk{font-weight:800}
-  .help{text-align:center;color:var(--muted);font-size:.9em;margin:12px 0 0}
   .pt.here{outline:3px solid #e39b4f;outline-offset:-3px}
   .pt .here-tag{display:inline-block;font-size:.8em;font-weight:800;color:#b5651d}
   .more a.cur{font-weight:800;color:var(--ink);text-decoration:none}
@@ -168,10 +164,9 @@ const linesOf=s=>String(s||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 function linkButtons(cell, icon, label){
   const out=[];
   for(const line of linesOf(cell)){
-    const m=line.match(/^(.*?)\s*\|\s*(https?:\/\/\S+)\s*$/);
-    const url=m?m[2]:(/^https?:\/\/\S+$/.test(line)?line:'');
+    const {name,url}=Site.splitLink(line);
     if(!url) continue;
-    out.push(`<a class="btn light" href="${esc(url)}" target="_blank" rel="noopener">${icon} ${esc((m&&m[1])||label)}</a>`);
+    out.push(`<a class="btn light" href="${esc(url)}" target="_blank" rel="noopener">${icon} ${esc(name||label)}</a>`);
   }
   return out;
 }
