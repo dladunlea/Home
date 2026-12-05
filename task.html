@@ -12,7 +12,6 @@
   .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0 0}
   .topbar .title{font-weight:800;color:var(--teal-d);font-size:1.1em}
   .topbar .btn{padding:10px 18px}
-  .viewing{margin-top:14px}
   .t-unit{font-size:.85em;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0}
   .t-name{font-size:1.5em;font-weight:800;line-height:1.25;margin:4px 0 8px;color:var(--ink)}
   .t-dates{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
@@ -81,7 +80,8 @@
    Opened from a class page's Essential Task button: task.html?c=physics.html&task=<task name or ID>&d=<day>
      c    = the class page (its TASKS_CSV setting in classes.js is the published Tasks tab)
      task = the task's name or its ID (4a, PT4, 5H)
-     d    = the calendar day the button was on. The page shows everything as of that day (and that semester's version). */
+     d    = the calendar day the button was on. It only picks which semester's version of the task to show;
+            due dates and the Essential Tasks box are always as of today. */
 const { esc, el, norm, shortDate, longDate, term, isHonors, isPT, recall, store } = Site;
 const DAY=864e5;
 
@@ -105,24 +105,22 @@ const p=new URLSearchParams(location.search);
 const page=/^[\w-]+\.html$/.test(p.get('c')||'') ? p.get('c') : '';
 const want=(p.get('task')||'').trim();
 const dParam=/^\d{4}-\d{2}-\d{2}$/.test(p.get('d')||'') ? p.get('d') : '';
-const realToday=new Date(); realToday.setHours(0,0,0,0);
-let asOf=dParam ? new Date(dParam+'T00:00') : new Date(realToday);
-if(isNaN(asOf)) asOf=new Date(realToday);
-asOf.setHours(0,0,0,0);
-const isNow=asOf.getTime()===realToday.getTime();
+const asOf=new Date(); asOf.setHours(0,0,0,0);   // due dates and the Essential Tasks box: as of today
+let pickDate=dParam ? new Date(dParam+'T00:00') : asOf;   // which semester's version of the task
+if(isNaN(pickDate)) pickDate=asOf;
 const cfg=page ? classConfig(page) : null;
 
-if(page) document.getElementById('back').href=page+(dParam && !isNow ? '?day='+dParam : '');
+if(page) document.getElementById('back').href=page+(dParam && dParam!==Site.isoOf(asOf) ? '?day='+dParam : '');
 if(cfg){ document.getElementById('title').textContent='📌 '+cfg.TITLE+' · Essential Task'; document.title='Essential Task · '+cfg.TITLE; }
 
 const readTasks=text=>Site.readTasks(text,cfg.FALL_YEAR);
 
 // This semester's version of the task (as of the day the button was on)
-const findTask=tasks=>Site.taskFor(tasks,want,asOf);
+const findTask=tasks=>Site.taskFor(tasks,want,pickDate);
 
 function linkFor(t){
   const q=new URLSearchParams({c:page, task:t.name});
-  if(dParam) q.set('d',dParam);
+  q.set('d',Site.isoOf(t.assigned));   // that task's own semester version
   return 'task.html?'+q.toString();
 }
 
@@ -285,14 +283,10 @@ function render(text){
   if(text===lastText) return;
   lastText=text;
   const app=document.getElementById('app');
-  app.querySelectorAll('.viewing,.layout,.err').forEach(n=>n.remove());
+  app.querySelectorAll('.layout,.err').forEach(n=>n.remove());
   const l=document.getElementById('loading'); if(l) l.remove();
   const tasks=readTasks(text);
   const t=findTask(tasks);
-  if(!isNow){
-    const u=new URL(location.href); u.searchParams.delete('d');
-    app.append(el(`<div class="viewing"><span>📅 Showing this as of ${esc(longDate(asOf))}</span><a class="btn light" href="${esc(u.pathname.split('/').pop()+u.search)}">See it as of today</a></div>`));
-  }
   if(!t){
     app.append(el(`<div class="err"><b>${want?esc(want)+' isn\'t on the task list yet.':'No task was picked.'}</b> Ask Mrs. Dunlea.</div>`));
     if(tasks.length){ const lay=el('<div class="layout"><div class="main"></div><aside class="side"></aside></div>'); lay.querySelector('.side').append(el(tasksBox(tasks,null))); app.append(lay); }
