@@ -47,61 +47,21 @@
    Opened from the class page's See all tasks button: tasks.html?c=physics.html
      c    = the class page (its TASKS_CSV setting in classes.js is the published Tasks tab)
      show = pt or honors to open on Performance Tasks or Honors only */
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const el=html=>{ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; };
-const norm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
-function idOf(name){
-  const pt=String(name||'').match(/^performance task\s*(\d+)/i);
-  if(pt) return 'pt'+pt[1];
-  const m=String(name||'').match(/^\s*([0-9]+[a-z]?h?)\s*:/i);
-  return m?m[1].toLowerCase():'';
-}
-const shortDate=d=>d.toLocaleDateString('en-US',{weekday:'short'})+' '+(d.getMonth()+1)+'/'+d.getDate();
-const term=d=>d.getFullYear()+(d.getMonth()<6?'-spring':'-fall');   // a semester class repeats its tasks
-
-async function fetchText(url){
-  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),8000);
-  try{
-    const res=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store',signal:ctl.signal});
-    if(!res.ok) throw new Error('HTTP '+res.status);
-    return await res.text();
-  }finally{ clearTimeout(timer); }
-}
-const recall=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
-const store=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+const { esc, el, norm, shortDate, term, isHonors, isPT } = Site;
 
 const p=new URLSearchParams(location.search);
 const page=/^[\w-]+\.html$/.test(p.get('c')||'') ? p.get('c') : '';
 const today=new Date(); today.setHours(0,0,0,0);
 const cfg=page ? classConfig(page) : null;
-const logic=cfg ? ClassLogic(cfg) : null;
 let filter=['pt','honors'].includes(p.get('show')) ? p.get('show') : 'all';
 
 if(page) document.getElementById('back').href=page;
 if(cfg){ document.getElementById('title').textContent='📋 '+cfg.TITLE+' · All Tasks'; document.title='All Tasks · '+cfg.TITLE; }
 
-// Tasks tab -> [{id, name, unit, assigned, due}]
-function readTasks(text){
-  const rows=logic.parseCSV(text);
-  const at=rows.findIndex(r=>r.some(c=>norm(c)==='id') && r.some(c=>norm(c)==='task'));
-  if(at<0) return [];
-  const h={}; rows[at].forEach((c,j)=>{ const k=norm(c); if(k && !(k in h)) h[k]=j; });
-  const col=(r,...names)=>{ for(const n of names) if(n in h) return (r[h[n]]||'').trim(); return ''; };
-  const out=[];
-  for(const r of rows.slice(at+1)){
-    const name=col(r,'task'); if(!name) continue;
-    const assigned=logic.parseDateCell(col(r,'assigned','assigned date'),cfg.FALL_YEAR);
-    const due=logic.parseDateCell(col(r,'due','due date'),cfg.FALL_YEAR);
-    if(!assigned) continue;
-    out.push({ id:(col(r,'id')||idOf(name)).toLowerCase(), name, unit:col(r,'unit')||'Other tasks', assigned, due });
-  }
-  return out.sort((a,b)=>a.assigned-b.assigned);
-}
-const isPT=t=>/^pt\d/i.test(t.id) || /^performance task/i.test(t.name);
-const isHonors=t=>/^\d+h$/i.test(t.id);
+const readTasks=text=>Site.readTasks(text,cfg.FALL_YEAR).map(t=>Object.assign(t,{unit:t.unit||'Other tasks'}));
 
 function linkFor(t){
-  return 'task.html?'+new URLSearchParams({c:page, task:t.name}).toString();
+  return 'task.html?'+new URLSearchParams({c:page, task:t.name, d:Site.isoOf(t.assigned)}).toString();
 }
 
 function dateText(t){
@@ -119,8 +79,8 @@ function draw(){
   const app=document.getElementById('app');
   app.querySelectorAll('.filters,.units,.empty,.err').forEach(n=>n.remove());
   // This semester's tasks (or, between semesters, the next semester's)
-  let tasks=allTasks.filter(t=>term(t.assigned)===term(today));
-  if(!tasks.length){ const next=allTasks.find(t=>t.assigned>today); tasks=next ? allTasks.filter(t=>term(t.assigned)===term(next.assigned)) : allTasks; }
+  let tasks=allTasks.filter(t=>t.term===term(today));
+  if(!tasks.length){ const next=allTasks.find(t=>t.assigned>today); tasks=next ? allTasks.filter(t=>t.term===next.term) : allTasks; }
   const ptCount=tasks.filter(isPT).length, hCount=tasks.filter(isHonors).length;
   const bar=el(`<div class="filters" role="group" aria-label="Show">
     <button type="button" data-f="all" class="${filter==='all'?'on':''}">All tasks (${tasks.length})</button>
@@ -168,26 +128,15 @@ function render(text){
 
 async function main(){
   const app=document.getElementById('app');
+  const stopLoading=()=>{ const l=document.getElementById('loading'); if(l) l.remove(); };
   if(!cfg || !cfg.TASKS_CSV){
-    const l=document.getElementById('loading'); if(l) l.remove();
+    stopLoading();
     app.append(el(`<div class="err"><b>This class doesn't have a task list yet.</b></div>`));
     return;
   }
   // Same saved copy as the task page: show it right away, then swap in the live tab if it changed
-  const KEY='taskpage-'+cfg.KEY+'-csv';
-  const saved=recall(KEY);
-  if(saved) render(saved);
-  try{
-    const live=await fetchText(cfg.TASKS_CSV);
-    if(live && !/<html/i.test(live.slice(0,500)) && readTasks(live).length){ store(KEY,live); render(live); }
-    else if(!saved) throw new Error('empty');
-  }catch(e){
-    console.warn('Could not load the Tasks tab',e);
-    if(!saved){
-      const l=document.getElementById('loading'); if(l) l.remove();
-      app.append(el(`<div class="err"><b>The task list didn't load.</b> Check your Wi-Fi and refresh.</div>`));
-    }
-  }
+  const ok=await Site.savedThenLive('taskpage-'+cfg.KEY+'-csv', cfg.TASKS_CSV, t=>readTasks(t).length>0, render);
+  if(!ok){ stopLoading(); app.append(el(`<div class="err"><b>The task list didn't load.</b> Check your Wi-Fi and refresh.</div>`)); }
 }
 main();
 </script>
