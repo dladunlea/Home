@@ -45,9 +45,8 @@
 <script>
 /* Exit ticket page: shows the question of the day, with the class's Google Form embedded below it.
    Opened from a class page's Exit ticket button: exit.html?c=physics.html&q=<question>
-   The form comes from that class page's CHECKIN_FORM setting (or &f= when a day has its own ET Link). */
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const el=html=>{ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; };
+   The form comes from that class's CHECKIN_FORM setting in classes.js. */
+const { esc, el } = Site;
 const isForm=u=>/^https:\/\/docs\.google\.com\/forms\//.test(u||'');
 function embedUrl(u){
   const base=u.split(/[?#]/)[0].replace(/\/(viewform|edit|formResponse)$/,'');
@@ -62,7 +61,7 @@ async function main(){
   const dayP=/^\d{4}-\d{2}-\d{2}$/.test(p.get('d')||'') ? p.get('d') : '';
   if(page) document.getElementById('back').href=page+(dayP?'?day='+dayP:'');
 
-  let form=p.get('f')||'', title='';
+  let form='', title='';
   if(page){
     try{
       const cfg=classConfig(page);
