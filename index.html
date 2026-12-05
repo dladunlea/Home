@@ -115,19 +115,19 @@
 <body>
 <div class="wrap">
   <header class="top"><h1>Welcome</h1><p>Mrs. Dunlea · C119</p></header>
-  <div class="classes">
-    <a href="math2.html"><div class="ic">➗</div><h3>Math 2</h3></a>
-    <a href="math3.html"><div class="ic">📐</div><h3>Math 3</h3></a>
-    <a href="physics.html"><div class="ic">🔬</div><h3>Physics</h3></a>
-    <a href="advisory.html"><div class="ic">🧑‍🏫</div><h3>Advisory</h3></a>
-    <a href="music.html"><div class="ic">🎵</div><h3>Music</h3></a>
-  </div>
+  <div class="classes" id="classes"></div>
   <footer>Made with ❤️ for our class.</footer>
 </div>
 <script src="classes.js"></script>
 <script>
-/* Hide the button for any class marked HIDDEN: true in classes.js */
-try{ (window.CLASSES||[]).filter(c=>c.HIDDEN).forEach(c=>document.querySelectorAll('a[href="'+c.file+'"]').forEach(a=>a.remove())); }catch(e){}
+/* One button per class in classes.js, in that order (a class marked HIDDEN: true gets no button) */
+const box=document.getElementById('classes');
+(window.CLASSES||[]).filter(c=>!c.HIDDEN).forEach(c=>{
+  const a=document.createElement('a'); a.href=c.file;
+  const ic=document.createElement('div'); ic.className='ic'; ic.textContent=c.icon;
+  const h=document.createElement('h3'); h.textContent=c.name;
+  a.append(ic,h); box.append(a);
+});
 </script>
 </body>
 </html>
