@@ -38,11 +38,11 @@ window.CLASSES = [
     WARMUP_APP: 'https://dladunlea.github.io/Math2_Warmup/',
     CHECKIN_FORM: 'https://docs.google.com/forms/d/13-LIJsDsXHTsZo4kMr7DYieKcdkDgoZtaQPHKgOnibc/viewform',
     APPS: [
-      { match: /CP2 Unit 3\b/, name: 'Coordinate Methods',   url: 'https://dladunlea.github.io/CoordinateMethods/' },
-      { match: /CP2 Unit 5\b/, name: 'Non-Linear Functions', url: 'https://dladunlea.github.io/Non-Linear_Functions/' },
-      { match: /CP2 Unit 7\b/, name: 'Trigonometry',         url: 'https://dladunlea.github.io/Trigonometry/' },
-      { match: /CP2 Unit 8\b/, name: 'Probability Models',   url: 'https://dladunlea.github.io/ProbabilityModels/' },
-      { match: /CP3 Unit 1 \(Lessons 1 & 2\)/, name: 'Logic & Proofs',       url: 'https://dladunlea.github.io/Logic_and_Proofs/' },
+      { match: /CP2 Unit 3\b/, name: 'Coordinate Methods',   url: 'https://dladunlea.github.io/Math2_Intervention/coordinate-methods/' },
+      { match: /CP2 Unit 5\b/, name: 'Non-Linear Functions', url: 'https://dladunlea.github.io/Math2_Intervention/nonlinear-functions/' },
+      { match: /CP2 Unit 7\b/, name: 'Trigonometry',         url: 'https://dladunlea.github.io/Math2_Intervention/trigonometry/' },
+      { match: /CP2 Unit 8\b/, name: 'Probability Models',   url: 'https://dladunlea.github.io/Math2_Intervention/probability-models/' },
+      { match: /CP3 Unit 1 \(Lessons 1 & 2\)/, name: 'Logic & Proofs',       url: 'https://dladunlea.github.io/Math2_Intervention/logic-and-proofs/' },
     ],
   },
   {
