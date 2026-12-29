@@ -154,7 +154,6 @@ function tasksBox(tasks, cur){
   if(past.length){
     html+=`<div class="lbl">Past essential tasks</div><ul class="more">${past.map(t=>`<li>${isCur(t)?`<a class="cur">${esc(t.name)} 📍</a>`:`<a href="${esc(linkFor(t))}">${esc(t.name)}</a>`}</li>`).join('')}</ul>`;
   }
-  html+=`<p class="all-tasks"><a class="btn light" href="tasks.html?c=${encodeURIComponent(page)}">📋 See all tasks</a></p>`;
   return html+'</section>';
 }
 

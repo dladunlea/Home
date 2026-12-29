@@ -67,6 +67,7 @@ header.top p{margin:2px 0 0;font-weight:600}
 .side .cal-card{flex:1;contain:size;min-height:360px;display:flex;flex-direction:column}
 .side .cal-card .cal{flex:1;min-height:0;max-height:none}
 .pt{background:#fff;border-radius:10px;padding:12px;margin-bottom:10px}
+.pt .btn{margin:6px 6px 0 0}
 .pt:last-child{margin-bottom:0}
 .pt .lbl{font-size:.8em;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .pt .name{font-weight:800;font-size:1.1em;margin:2px 0}

@@ -11,7 +11,7 @@
      CHECKIN_FORM               - the class's exit ticket form (the same form every day)
      APPS                       - a study app for each unit's performance task, matched against the unit name
      LABELS                     - checklist wording, e.g. { task: "Today's task", practicePrefix: 'Textbook: ' }
-     SIDE: 'honors'             - side box shows honors tasks instead of the Study box
+                                  and the side box's wording: study (its title), pastPT, earlierPT, appSoon
      CARRY_TASK: true           - a day with no Essential Task shows the previous day's
      FALL_YEAR                  - the year the school year starts (dates from July on are this year)
      TASKS_CSV                  - the "Publish to web" CSV link for the sheet's Tasks tab. When it's set, each Essential Task
@@ -24,7 +24,8 @@
                                   Form Link on the Tasks tab. Blank = each task's own Form Link.
      SUBMIT_TASK_ENTRY          - the form's "Which task" question ID (like 'entry.123456789'), so the form opens with
                                   the task already picked. The setup script prints it. Blank = students pick it themselves.
-     Task list: with TASKS_CSV set, tasks.html?c=<page> lists every task, and the class page gets a See all tasks button.
+     PAST_AS_LINKS: true        - past performance tasks show as a list of links, with no Past card
+     SEMESTER_CLASS: true       - the class repeats each semester: the side box only lists this semester's past tasks
      HIDDEN: true               - hides the class's button on the Home page and in the top menu.
                                   The page still works at its address.
                                   Delete the line (or set it to false) to bring the button back.
@@ -65,9 +66,22 @@ window.CLASSES = [
     UNITS_CSV: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQQLUiiW6Cxw6Xs0aGfVo6CDQ8c7iJ_mTaGrmLVzJobrkJRE6l_L0NnAMH_CxGLjAEo5Bn6puXLlqEi/pub?gid=777000111&single=true&output=csv',
     SUBMIT_FORM: 'https://docs.google.com/forms/d/e/1FAIpQLSe8beV0cnXeLp4Ow9g7n1wZAkp72I7zlqQVSumyUXmITKjh9Q/viewform',         // paste the Turn In form's link here (the one ending in /viewform)
     SUBMIT_TASK_ENTRY: 'entry.1871570021',   // paste the entry ID the setup script prints, like 'entry.123456789'
-    APPS: [],   // e.g. { match: /Topic 2\b/, name: 'Kinematics Review', url: 'https://...' }
-    LABELS: { task: 'Essential Task', practicePrefix: 'Textbook: ' },
-    SIDE: 'honors',
+    // Each unit's portfolio: the Performance Tasks box opens a copy of that unit's master deck
+    PAST_AS_LINKS: true,    // past performance tasks show only as a list of links
+    SEMESTER_CLASS: true,   // the units repeat each semester, so the Performance Tasks box only lists this semester's
+    APPS: [
+      { match: /Topic 1\b/, name: 'Topic 1 Portfolio', url: 'https://docs.google.com/presentation/d/16g9FCD3dfFk0ybJVLIrDwCfDm5zUlG9S9K5mXrnVsdI/copy' },
+      { match: /Topic 2\b/, name: 'Topic 2 Portfolio', url: 'https://docs.google.com/presentation/d/1JeUfIoeLiu01noSex0kpE9bI3GXxFm2x1S5eln4fgEc/copy' },
+      { match: /Topic 3\b/, name: 'Topic 3 Portfolio', url: 'https://docs.google.com/presentation/d/1rF0DsJwqG3TDSnNi91D6kbJV21pVhEyUJaIcnRV5GJY/copy' },
+      { match: /Topic 4\b/, name: 'Topic 4 Portfolio', url: 'https://docs.google.com/presentation/d/1LhK8V32VK0SvfZnrEXPuNlBdNGx8TN23WIvnf6_MfQw/copy' },
+      { match: /Topic 5\b/, name: 'Topic 5 Portfolio', url: 'https://docs.google.com/presentation/d/12GvyzB4UAbAM6l_SGyJZaweCHHkSoZtCMIPqyR0Sohg/copy' },
+      { match: /Topic 6\b/, name: 'Topic 6 Portfolio', url: 'https://docs.google.com/presentation/d/1feQEK2OeLFa4rA7YzaJNDKKZZYr_o_90jJnR7qXqxjE/copy' },
+      { match: /Topic 7\b/, name: 'Topic 7 Portfolio', url: 'https://docs.google.com/presentation/d/1npdPDEje8cEG-wqHfpht3IX0JV_upHODK7UMDUPeVkw/copy' },
+    ],
+    LABELS: {
+      task: 'Essential Task', practicePrefix: 'Textbook: ',
+      study: '📝 Performance Tasks', pastPT: 'Past performance task', earlierPT: 'Past portfolios', appSoon: 'Portfolio coming soon.',
+    },
     CARRY_TASK: true,
   },
   {

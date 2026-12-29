@@ -866,7 +866,7 @@ const Site = (() => {
     const tasks = tasksFor(day);
     const pt = day.topic.match(PT_RE) || (isPTTask(day) && !day.taskCarried ? [ptLabel(day)] : null);
     const items = tasks.map(checklistRow).join('');
-    return `<section class="card" id="today" aria-label="${esc(heading)}"> <div class="day-head"><h2>${esc(heading)}</h2><span class="progress" id="prog"></span></div> <p class="day-topic">${esc(longDate(day.date))} · ${esc(day.topic)}${day.lessonFrom ? ` <span class="t-sub">(planned for ${esc(day.lessonFrom.label)})</span>` : ''}</p> ${pt ? `<div class="banner">📝 ${esc(pt[0])} ${isToday ? 'is today. Show your work and do your best!' : day.iso < todayIso ? 'was on this day.' : 'is on this day. Show your work and do your best!'}</div>` : ''} ${tasks.length ? `<div class="bar"><span id="barfill"></span></div><ul class="tasks">${items}</ul><p class="yay" id="yay" hidden>🎉 All done. Nice work!</p>` : '<p class="t-sub">No checklist items for this day.</p>'} ${CONFIG.TASKS_CSV && CONFIG.file ? `<p class="all-tasks"><a class="btn light" href="tasks.html?c=${encodeURIComponent(CONFIG.file)}">📋 See all tasks</a></p>` : ''} </section>`;
+    return `<section class="card" id="today" aria-label="${esc(heading)}"> <div class="day-head"><h2>${esc(heading)}</h2><span class="progress" id="prog"></span></div> <p class="day-topic">${esc(longDate(day.date))} · ${esc(day.topic)}${day.lessonFrom ? ` <span class="t-sub">(planned for ${esc(day.lessonFrom.label)})</span>` : ''}</p> ${pt ? `<div class="banner">📝 ${esc(pt[0])} ${isToday ? 'is today. Show your work and do your best!' : day.iso < todayIso ? 'was on this day.' : 'is on this day. Show your work and do your best!'}</div>` : ''} ${tasks.length ? `<div class="bar"><span id="barfill"></span></div><ul class="tasks">${items}</ul><p class="yay" id="yay" hidden>🎉 All done. Nice work!</p>` : '<p class="t-sub">No checklist items for this day.</p>'} </section>`;
   }
   function wireTasks(day) {
     const box = document.getElementById('today');
@@ -959,65 +959,44 @@ const Site = (() => {
     })(start);
   }
   function ptBox(groups, todayIso, today) {
+    const L = Object.assign(
+      { study: '📚 Study', pastPT: 'Past performance task (retakes)', earlierPT: 'Earlier tests', appSoon: 'Study app coming soon.' },
+      CONFIG.LABELS || {},
+    );
     const up = groups.find((g) => g.last.iso >= todayIso);
-    const past = groups.filter((g) => g.last.iso < todayIso).reverse();
+    // A semester class repeats its units, so it only lists this semester's past performance tasks
+    const past = groups
+      .filter((g) => g.last.iso < todayIso && (!CONFIG.SEMESTER_CLASS || Site.term(g.last.date) === Site.term(today)))
+      .reverse();
     const daysAway = (g) => Math.round((g.first.date - today) / 864e5);
     const appBtn = (g) =>
-      g.app
+      (g.app
         ? `<a class="btn" href="${esc(g.app.url)}" target="_blank" rel="noopener">Open ${esc(g.app.name)}</a>`
         : g.link
           ? `<a class="btn" href="${esc(g.link)}" target="_blank" rel="noopener">Open assignment</a>`
-          : `<div class="soon">Study app coming soon.</div>`;
+          : `<div class="soon">${esc(L.appSoon)}</div>`);
     const unitTitle = (g) =>
       shortName(g.unit ? g.unit.name : '').replace(/^(?:CP\d Unit \d+(?: \([^)]*\))?|Topic \d+):\s*/i, '');
-    let html = '<section class="card" aria-label="Study"><h2>📚 Study</h2>';
+    let html = `<section class="card" aria-label="Study"><h2>${esc(L.study)}</h2>`;
     if (up) {
       const n = daysAway(up),
         when = n <= 0 ? 'Today!' : n === 1 ? 'Tomorrow' : `${up.first.label} · ${n} days away`;
       html += `<div class="pt"><div class="lbl">Upcoming performance task</div> <div class="name">${esc(up.label)}: ${esc(unitTitle(up))}</div> <div class="when">${esc(when)}</div>${appBtn(up)}</div>`;
     }
-    if (past.length) {
+    const linkText = (g) => (CONFIG.PAST_AS_LINKS ? g.app.name + ': ' + unitTitle(g) : g.label + ': ' + g.app.name);
+    const earlier = (gs) =>
+      gs.length
+        ? `<div class="lbl" style="margin-top:12px">${esc(L.earlierPT)}</div><ul class="more">${gs.map((g) => `<li><a href="${esc(g.app.url)}" target="_blank" rel="noopener">${esc(linkText(g))}</a></li>`).join('')}</ul>`
+        : '';
+    if (CONFIG.PAST_AS_LINKS) {
+      // past performance tasks are links only, no card or button
+      html += earlier(past.filter((g) => g.app));
+    } else if (past.length) {
       const p = past[0];
-      html += `<div class="pt"><div class="lbl">Past performance task (retakes)</div> <div class="name">${esc(p.label)}: ${esc(unitTitle(p))}</div> <div class="when">Taken ${esc(p.last.label)}</div>${appBtn(p)}`;
-      const older = past.slice(1).filter((g) => g.app);
-      if (older.length)
-        html += `<div class="lbl" style="margin-top:12px">Earlier tests</div><ul class="more">${older.map((g) => `<li><a href="${esc(g.app.url)}" target="_blank" rel="noopener">${esc(g.label)}: ${esc(g.app.name)}</a></li>`).join('')}</ul>`;
+      html += `<div class="pt"><div class="lbl">${esc(L.pastPT)}</div> <div class="name">${esc(p.label)}: ${esc(unitTitle(p))}</div> <div class="when">Taken ${esc(p.last.label)}</div>${appBtn(p)}`;
+      html += earlier(past.slice(1).filter((g) => g.app));
       html += '</div>';
     }
-    return html + '</section>';
-  }
-  /* Honors box: the honors tasks (IDs like 1H, 2H…) on the Tasks tab, with their Assigned and Due dates.
-     Open goes to that task's page on this site. */
-  function honorsBox(tasks, todayIso, today) {
-    const when = (d) => ({ date: d, iso: isoOf(d), label: Site.shortDate(d) });
-    const gs = tasks
-      .filter((t) => Site.isHonors(t) && t.due)
-      .map((t) => ({
-        name: t.name,
-        url: CONFIG.file ? 'task.html?' + new URLSearchParams({ c: CONFIG.file, task: t.name, d: isoOf(t.assigned) }) : '',
-        assigned: when(t.assigned),
-        due: when(t.due),
-      }))
-      .sort((x, y) => x.due.date - y.due.date);
-    const up = gs.find((g) => g.due.iso >= todayIso && g.assigned.iso <= todayIso);
-    const pastAll = gs.filter((g) => g.due.iso < todayIso && Site.term(g.due.date) === Site.term(today)).reverse(),
-      past = pastAll[0];
-    const btn = (g) => (g.url ? `<a class="btn" href="${esc(g.url)}">Open</a>` : '');
-    const away = (g) => {
-      const n = Math.round((g.due.date - today) / 864e5);
-      return n <= 0 ? 'Due today!' : n === 1 ? 'Due tomorrow' : `Due ${g.due.label} · ${n} days away`;
-    };
-    let html = '<section class="card" aria-label="Honors"><h2>⭐ Honors</h2>';
-    if (up)
-      html += `<div class="pt"><div class="lbl">Upcoming honors task</div><div class="name">${esc(up.name)}</div><div class="when">${esc(away(up))}</div>${btn(up)}</div>`;
-    if (past) {
-      html += `<div class="pt"><div class="lbl">Past honors task</div><div class="name">${esc(past.name)}</div><div class="when">Was due ${esc(past.due.label)}</div>${btn(past)}`;
-      const older = pastAll.slice(1);
-      if (older.length)
-        html += `<div class="lbl" style="margin-top:12px">Earlier honors tasks</div><ul class="more">${older.map((g) => `<li>${g.url ? `<a href="${esc(g.url)}">${esc(g.name)}</a>` : esc(g.name)}</li>`).join('')}</ul>`;
-      html += '</div>';
-    }
-    if (!up && !past) html += '<p class="t-sub">No honors tasks right now.</p>';
     return html + '</section>';
   }
   function calendar(model, focus, todayIso) {
@@ -1120,11 +1099,11 @@ const Site = (() => {
       if (view === 'scroll') content.append(el(calendar(model, focus, todayIso)));
       if (view === 'study')
         content.append(
-          el(CONFIG.SIDE === 'honors' ? honorsBox(tasks, todayIso, today) : ptBox(groups, todayIso, today)),
+          el(ptBox(groups, todayIso, today)),
         );
     } else {
       const layout = el(
-        `<div class="layout"><div class="main"></div> <aside class="side">${CONFIG.SIDE === 'honors' ? honorsBox(tasks, todayIso, today) : ptBox(groups, todayIso, today)}${calendar(model, focus, todayIso)}</aside></div>`,
+        `<div class="layout"><div class="main"></div> <aside class="side">${ptBox(groups, todayIso, today)}${calendar(model, focus, todayIso)}</aside></div>`,
       );
       content.append(layout);
       /* Tap a day on the calendar to see that day's unit card and checklist (?day=2026-09-15 opens one directly). The Study box and calendar stay the same. A picked day shows the lesson written on that row (no Shift). */ const mainEl =
