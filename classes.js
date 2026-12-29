@@ -5,6 +5,7 @@
 
    Settings each class can have:
      key / file / icon / name   - the class's ID, its page, and its menu button
+                                  (file can be a full web address for a button that opens another site)
      TITLE, SUBTITLE            - the big title and the line under it
      CSV_URL                    - the "Publish to web" CSV link for the sheet's Student View tab (blank = "coming soon")
      WARMUP_APP                 - the class's warm-up page (each day's Warm Up opens it with that warm-up picked)
@@ -25,7 +26,7 @@
      SUBMIT_TASK_ENTRY          - the form's "Which task" question ID (like 'entry.123456789'), so the form opens with
                                   the task already picked. The setup script prints it. Blank = students pick it themselves.
      PAST_AS_LINKS: true        - past performance tasks show as a list of links, with no Past card
-     SEMESTER_CLASS: true       - the class repeats each semester: the side box only lists this semester's past tasks
+     SEMESTER_CLASS: true       - the side box only lists this semester's performance tasks and their apps
      HIDDEN: true               - hides the class's button on the Home page and in the top menu.
                                   The page still works at its address.
                                   Delete the line (or set it to false) to bring the button back.
@@ -37,7 +38,11 @@ window.CLASSES = [
     CSV_URL: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQelJp9R95FwavTfcew_juMSE6nhqAzJcpArV7Vb0VO37QdrbCQ2E1Z5imUbnMgcs0LUM6l0CpcvCO2/pub?gid=1341448792&single=true&output=csv',
     WARMUP_APP: 'https://dladunlea.github.io/Math2_Warmup/',
     CHECKIN_FORM: 'https://docs.google.com/forms/d/13-LIJsDsXHTsZo4kMr7DYieKcdkDgoZtaQPHKgOnibc/viewform',
+    SEMESTER_CLASS: true,   // the Study box only shows this semester's tests (fall tests now live on the Math 2 Intervention site)
     APPS: [
+      // Spring tests: add each study app here as it's built, e.g.
+      // { match: /CP3 Unit 2/, name: 'Inequalities and Linear Programming', url: 'https://dladunlea.github.io/Math2_Intervention/...' },
+      // Fall tests (only show in the fall)
       { match: /CP2 Unit 3\b/, name: 'Coordinate Methods',   url: 'https://dladunlea.github.io/Math2_Intervention/coordinate-methods/' },
       { match: /CP2 Unit 5\b/, name: 'Non-Linear Functions', url: 'https://dladunlea.github.io/Math2_Intervention/nonlinear-functions/' },
       { match: /CP2 Unit 7\b/, name: 'Trigonometry',         url: 'https://dladunlea.github.io/Math2_Intervention/trigonometry/' },
@@ -46,7 +51,12 @@ window.CLASSES = [
     ],
   },
   {
+    // A button only: it opens the Math 2 Intervention study app site (no class page of its own)
+    key: 'intervention', file: 'https://dladunlea.github.io/Math2_Intervention/', icon: '🎯', name: 'Math 2 Intervention',
+  },
+  {
     key: 'math3', file: 'math3.html', icon: '📐', name: 'Math 3',
+    HIDDEN: true,   // button hidden; the page still works at its address
     TITLE: 'Math 3',
     CSV_URL: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTO2yY_9alysCwviNNky1NMj-WE5AepI4jQ8DnubslfUy__7HY_gBjTpaC8kNUUu6ySTANUD5iCy3Il/pub?gid=1341448792&single=true&output=csv',
     WARMUP_APP: 'https://dladunlea.github.io/Math3_Warmup/',
